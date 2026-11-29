@@ -718,7 +718,7 @@ function CapabilitiesEditor({ modality, value, onChange, compact = false }: {
         {modality === "video" && <SwitchField label="支持首尾帧" hint="允许首帧与尾帧控制" checked={Boolean(value.supportsFirstLastFrame)} onChange={(next) => update("supportsFirstLastFrame", next)} />}
       </div>
       {modality === "image" ? (
-        <ToggleChoices label="输出格式" values={["jpg", "png", "webp"].map((item) => ({ value: item, label: item.toUpperCase() }))} selected={stringArray(value.supportedOutputFormats)} onChange={(next) => update("supportedOutputFormats", next)} />
+        <ToggleChoices label="输出格式" values={["jpg", "png", "webp", "gif"].map((item) => ({ value: item, label: item.toUpperCase() }))} selected={stringArray(value.supportedOutputFormats)} onChange={(next) => update("supportedOutputFormats", next)} />
       ) : (
         <ToggleChoices label="输入模式" values={[
           { value: "TEXT", label: "文生视频" },
