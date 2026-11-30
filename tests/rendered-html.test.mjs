@@ -42,7 +42,7 @@ test("renders the finished Inspiration Drawer landing page", async () => {
   assert.match(html, /<source src="https:\/\/inspirationdrawer-1475663212\.cos\.ap-singapore\.myqcloud\.com\/website\/tutorials\/[a-f0-9]+\/inspiration-drawer-tutorial\.mp4" type="video\/mp4"/);
   assert.doesNotMatch(html, /(?:src|href)="\/inspiration-drawer-tutorial\.mp4"/);
   assert.match(html, /04:42/);
-  assert.match(html, /inspirationdrawer-1475663212\.cos\.ap-singapore\.myqcloud\.com\/downloads\/windows\/releases\/v6\.0\.24\/Inspiration\.Drawer_6\.0\.24_x64-setup\.exe/);
+  assert.match(html, /inspirationdrawer-1475663212\.cos\.ap-singapore\.myqcloud\.com\/downloads\/windows\/Inspiration-Harness-x64-setup\.exe/);
   assert.match(html, /inspirationdrawer-1475663212\.cos\.ap-singapore\.myqcloud\.com\/downloads\/macos\/preview\/Inspiration-Drawer-macOS-Preview\.zip/);
   assert.match(html, /api\.unmind\.art\/v1\/mobile\/apk/);
   assert.doesNotMatch(html, /暂未上线/);
@@ -64,7 +64,7 @@ test("renders the product feature pages", async () => {
   assert.match(pin, /2 个窗口已置顶/);
 
   for (const html of [materials, notes, pin]) {
-    assert.match(html, /inspirationdrawer-1475663212\.cos\.ap-singapore\.myqcloud\.com\/downloads\/windows\/releases\/v6\.0\.24\/Inspiration\.Drawer_6\.0\.24_x64-setup\.exe/);
+    assert.match(html, /inspirationdrawer-1475663212\.cos\.ap-singapore\.myqcloud\.com\/downloads\/windows\/Inspiration-Harness-x64-setup\.exe/);
     assert.match(html, /inspirationdrawer-1475663212\.cos\.ap-singapore\.myqcloud\.com\/downloads\/macos\/preview\/Inspiration-Drawer-macOS-Preview\.zip/);
   }
 });

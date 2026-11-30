@@ -6,7 +6,7 @@ export const apiBaseUrl = (
 
 export const downloadUrl =
   process.env.NEXT_PUBLIC_DOWNLOAD_URL
-  || "https://inspirationdrawer-1475663212.cos.ap-singapore.myqcloud.com/downloads/windows/releases/v6.0.24/Inspiration.Drawer_6.0.24_x64-setup.exe";
+  || "https://inspirationdrawer-1475663212.cos.ap-singapore.myqcloud.com/downloads/windows/Inspiration-Harness-x64-setup.exe";
 
 export const macosDownloadUrl =
   process.env.NEXT_PUBLIC_MACOS_DOWNLOAD_URL
@@ -33,7 +33,7 @@ const platformDownloads: Record<DownloadPlatform, { url: string; mark: string; l
     mark: "⊞",
     label: "Windows 版",
     detail: "Windows 10 / 11",
-    aria: "下载灵感抽屉 Windows 安装包",
+    aria: "下载灵感harness Windows 安装包",
   },
   macos: {
     url: macosDownloadUrl,
