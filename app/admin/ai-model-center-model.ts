@@ -17,6 +17,58 @@ export type ImageReferenceConfig = {
   referenceResponseFormat?: "url" | "b64_json";
 };
 export type ImageRequestParameters = Record<string, string | number | boolean>;
+export const videoAdapterOptions = [
+  ["", "兼容旧逻辑 / Legacy"],
+  ["LEGACY_VIDEO", "Legacy Video"],
+  ["MINIMAX_NATIVE_VIDEO", "MiniMax Native Video"],
+  ["SEEDANCE_VIDEO", "Seedance Video"],
+  ["VEO_VIDEO", "Veo Video"],
+  ["KLING_VIDEO", "Kling Video"],
+  ["GENERIC_ASYNC_VIDEO", "Generic Async Video"],
+  ["MIKOTO_VIDEO", "Mikoto Video / 视频分组"],
+  ["OPENAI_COMPATIBLE_VIDEO", "OpenAI Compatible Video"],
+] as const;
+
+export function videoAdapterConfigFor(adapterKey: string, current: JsonObject | null): JsonObject | null {
+  if (adapterKey !== "GENERIC_ASYNC_VIDEO" && adapterKey !== "MIKOTO_VIDEO") return null;
+  return {
+    submitEndpoint: "/v1/videos",
+    statusEndpointTemplate: "/v1/videos/{taskId}",
+    contentEndpointTemplate: "/v1/videos/{taskId}/content",
+    modelParameter: "model",
+    promptParameter: "prompt",
+    durationParameter: "seconds",
+    resolutionParameter: "none",
+    aspectRatioParameter: "none",
+    referenceSerialization: "array",
+    taskIdPath: "id",
+    statusPath: "status",
+    videoAvailablePath: "video_available",
+    assetStatePath: "asset_state",
+    pollAfterMsPath: "poll_after_ms",
+    processingStatuses: ["queued", "in_progress", "pending_confirmation"],
+    completedStatuses: ["completed"],
+    failedStatuses: ["failed"],
+    requiresVideoAvailable: true,
+    idempotencyHeader: "Idempotency-Key",
+    ...(adapterKey === "MIKOTO_VIDEO" ? {
+      submitEndpoint: "/v1/videos/generations",
+      taskIdPath: "task_id",
+      statusPath: "data.status",
+      contentUrlPath: "data.result.video_url",
+      durationParameter: "duration",
+      resolutionParameter: "resolution",
+      aspectRatioParameter: "ratio",
+      referenceImagesParameter: "images",
+      referenceVideosParameter: "videos",
+      referenceAudiosParameter: "audios",
+      generateAudioParameter: "generate_audio",
+      requiresVideoAvailable: false,
+    } : {}),
+    ...current,
+  };
+}
+
 export type ImageAdapterConfig = JsonObject & ImageReferenceConfig & {
   requestParameters?: ImageRequestParameters;
   idempotencyHeader?: "Idempotency-Key";
@@ -286,8 +338,8 @@ export function validateCapabilitiesDraft(capabilities: JsonObject) {
 
   const referenceKinds = [
     ["Images", "supportsReferenceImage", "supportsReferenceImages", 32],
-    ["Videos", "supportsReferenceVideo", "supportsVideoReference", 8],
-    ["Audios", "supportsReferenceAudio", "supportsAudioReference", 8],
+    ["Videos", "supportsReferenceVideo", "supportsVideoReference", 10],
+    ["Audios", "supportsReferenceAudio", "supportsAudioReference", 10],
   ] as const;
   for (const [suffix, supportKey, supportAlias, limit] of referenceKinds) {
     const minKey = `minReference${suffix}`;
@@ -565,6 +617,13 @@ export function validateAdapterConfigDraft(adapterConfig: JsonObject, adapterKey
     }
   }
   const stringFields = [
+    "modelParameter",
+    "promptParameter",
+    "referenceImagesParameter",
+    "referenceVideosParameter",
+    "referenceAudiosParameter",
+    "generateAudioParameter",
+    "contentUrlPath",
     "taskIdPath",
     "statusPath",
     "videoAvailablePath",
@@ -582,6 +641,37 @@ export function validateAdapterConfigDraft(adapterConfig: JsonObject, adapterKey
       throw new Error(`${key} 必须是字符串`);
     }
   });
+  for (const key of ["requiresVideoAvailable", "defaultGenerateAudio"]) {
+    if (adapterConfig[key] !== undefined && typeof adapterConfig[key] !== "boolean") {
+      throw new Error(`${key} 必须是布尔值`);
+    }
+  }
+  if (adapterKey === "GENERIC_ASYNC_VIDEO" || adapterKey === "MIKOTO_VIDEO") {
+    if (adapterConfig.contentUrlPath !== undefined
+      && !(typeof adapterConfig.contentUrlPath === "string" && adapterConfig.contentUrlPath.trim())) {
+      throw new Error("请填写查询结果中的视频 URL 路径");
+    }
+    if (adapterConfig.defaultGenerateAudio !== undefined
+      && !(typeof adapterConfig.generateAudioParameter === "string" && adapterConfig.generateAudioParameter.trim())) {
+      throw new Error("设置声音默认值前，请先填写生成音频参数");
+    }
+    for (const key of ["submitEndpoint", "statusEndpointTemplate", "contentEndpointTemplate"]) {
+      const endpoint = adapterConfig[key];
+      if (typeof endpoint === "string" && endpoint && !/^\/(?!\/)/.test(endpoint)) {
+        throw new Error(`${key} 必须是以 / 开头的相对接口地址`);
+      }
+    }
+    for (const key of ["statusEndpointTemplate", ...(!adapterConfig.contentUrlPath ? ["contentEndpointTemplate"] : [])]) {
+      const endpoint = adapterConfig[key];
+      if (typeof endpoint === "string" && endpoint && !endpoint.includes("{taskId}")) {
+        throw new Error(`${key} 必须包含 {taskId}`);
+      }
+    }
+    if (["referenceImagesParameter", "referenceVideosParameter", "referenceAudiosParameter"].some(key => adapterConfig[key])
+      && adapterConfig.referenceSerialization !== "array") {
+      throw new Error("视频参考素材必须按 array 数组发送");
+    }
+  }
   if (adapterConfig.async !== undefined
     && adapterConfig.async !== true
     && adapterConfig.async !== false

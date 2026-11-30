@@ -37,6 +37,8 @@ import {
   videoBillingTypeOptions,
   videoCostDraftForBillingType,
   videoPricingDraftForBillingType,
+  videoAdapterConfigFor,
+  videoAdapterOptions,
   type AdminAiModelDetail,
   type AdminAiModelSummary,
   type AdminAiUsageModelBindings,
@@ -700,10 +702,10 @@ function CapabilitiesEditor({ modality, value, onChange, compact = false }: {
       <div className={styles.formGrid}>
         <label><strong>最少参考图</strong><input type="number" min={0} max={32} value={textValue(value.minReferenceImages ?? 0)} onChange={(event) => update("minReferenceImages", Number(event.target.value))} /></label>
         <label><strong>最大参考图</strong><input type="number" min={0} max={32} value={textValue(value.maxReferenceImages ?? 0)} onChange={(event) => update("maxReferenceImages", Number(event.target.value))} /></label>
-        {modality === "video" && <label><strong>最大参考视频</strong><input type="number" min={0} max={8} value={textValue(value.maxReferenceVideos ?? 0)} onChange={(event) => update("maxReferenceVideos", Number(event.target.value))} /></label>}
-        {modality === "video" && <label><strong>最少参考视频</strong><input type="number" min={0} max={8} value={textValue(value.minReferenceVideos ?? 0)} onChange={(event) => update("minReferenceVideos", Number(event.target.value))} /></label>}
-        {modality === "video" && <label><strong>最大参考音频</strong><input type="number" min={0} max={8} value={textValue(value.maxReferenceAudios ?? 0)} onChange={(event) => update("maxReferenceAudios", Number(event.target.value))} /></label>}
-        {modality === "video" && <label><strong>最少参考音频</strong><input type="number" min={0} max={8} value={textValue(value.minReferenceAudios ?? 0)} onChange={(event) => update("minReferenceAudios", Number(event.target.value))} /></label>}
+        {modality === "video" && <label><strong>最大参考视频</strong><input type="number" min={0} max={10} value={textValue(value.maxReferenceVideos ?? 0)} onChange={(event) => update("maxReferenceVideos", Number(event.target.value))} /></label>}
+        {modality === "video" && <label><strong>最少参考视频</strong><input type="number" min={0} max={10} value={textValue(value.minReferenceVideos ?? 0)} onChange={(event) => update("minReferenceVideos", Number(event.target.value))} /></label>}
+        {modality === "video" && <label><strong>最大参考音频</strong><input type="number" min={0} max={10} value={textValue(value.maxReferenceAudios ?? 0)} onChange={(event) => update("maxReferenceAudios", Number(event.target.value))} /></label>}
+        {modality === "video" && <label><strong>最少参考音频</strong><input type="number" min={0} max={10} value={textValue(value.minReferenceAudios ?? 0)} onChange={(event) => update("minReferenceAudios", Number(event.target.value))} /></label>}
         <label><strong>最大输出数量</strong><input type="number" min={1} max={16} value={textValue(value.maxOutputs ?? 1)} onChange={(event) => update("maxOutputs", Number(event.target.value))} /></label>
       </div>
       <div className={styles.switchGrid}>
@@ -1127,48 +1129,15 @@ export function ImageAdapterEditor({ routeId, upstreamModel, canonicalModelKey, 
   );
 }
 
-const videoAdapterOptions = [
-  ["", "兼容旧逻辑 / Legacy"],
-  ["LEGACY_VIDEO", "Legacy Video"],
-  ["MINIMAX_NATIVE_VIDEO", "MiniMax Native Video"],
-  ["SEEDANCE_VIDEO", "Seedance Video"],
-  ["VEO_VIDEO", "Veo Video"],
-  ["KLING_VIDEO", "Kling Video"],
-  ["GENERIC_ASYNC_VIDEO", "Generic Async Video"],
-  ["OPENAI_COMPATIBLE_VIDEO", "OpenAI Compatible Video"],
-] as const;
-
-const genericVideoAdapterConfigFor = (current: JsonObject | null): JsonObject => ({
-  submitEndpoint: "/v1/videos",
-  statusEndpointTemplate: "/v1/videos/{taskId}",
-  contentEndpointTemplate: "/v1/videos/{taskId}/content",
-  modelParameter: "model",
-  promptParameter: "prompt",
-  durationParameter: "seconds",
-  resolutionParameter: "none",
-  aspectRatioParameter: "none",
-  referenceSerialization: "array",
-  taskIdPath: "id",
-  statusPath: "status",
-  videoAvailablePath: "video_available",
-  assetStatePath: "asset_state",
-  pollAfterMsPath: "poll_after_ms",
-  processingStatuses: ["queued", "in_progress", "pending_confirmation"],
-  completedStatuses: ["completed"],
-  failedStatuses: ["failed"],
-  requiresVideoAvailable: true,
-  idempotencyHeader: "Idempotency-Key",
-  ...objectValue(current),
-});
-
-function VideoAdapterEditor({ value, onChange }: {
+export function VideoAdapterEditor({ value, onChange }: {
   value: RouteDraft;
   onChange: (next: RouteDraft) => void;
 }) {
   const isGeneric = value.adapterKey === "GENERIC_ASYNC_VIDEO";
-  const config = isGeneric
-    ? genericVideoAdapterConfigFor(value.adapterConfig)
-    : objectValue(value.adapterConfig);
+  const isMikoto = value.adapterKey === "MIKOTO_VIDEO";
+  const isStructured = isGeneric || isMikoto;
+  const config = videoAdapterConfigFor(value.adapterKey, value.adapterConfig) ?? objectValue(value.adapterConfig);
+  const usesResultUrl = isMikoto || config.contentUrlPath !== undefined;
   const setConfig = (key: string, next: unknown) => onChange({
     ...value,
     adapterConfig: { ...config, [key]: next },
@@ -1185,9 +1154,7 @@ function VideoAdapterEditor({ value, onChange }: {
             onChange({
               ...value,
               adapterKey,
-              adapterConfig: adapterKey === "GENERIC_ASYNC_VIDEO"
-                ? genericVideoAdapterConfigFor(null)
-                : adapterKey ? objectValue(value.adapterConfig) : null,
+              adapterConfig: videoAdapterConfigFor(adapterKey, null),
             });
           }}
         >
@@ -1195,11 +1162,21 @@ function VideoAdapterEditor({ value, onChange }: {
         </select>
         <small>适配器必须由 Route 显式指定；不会根据模型名称自动绑定。</small>
       </label>
-      {isGeneric && <>
+      {isMikoto && <div className={styles.protocolNotice}>已预填 Mikoto 视频分组协议。渠道地址填 https://api.mikoto.vip，模型名使用渠道模型列表中的完整 ID。完成后读取结果直链，不需要配置 /content 下载接口。</div>}
+      {isStructured && <>
+        <button type="button" className={styles.ghost} aria-label="恢复视频协议默认配置" onClick={() => onChange({ ...value, adapterConfig: videoAdapterConfigFor(value.adapterKey, null) })}>恢复默认协议配置</button>
         <div className={styles.formGrid}>
-          <label><strong>Submit Endpoint</strong><input value={String(config.submitEndpoint ?? "")} onChange={(event) => setConfig("submitEndpoint", event.target.value)} /></label>
-          <label><strong>Status Endpoint Template</strong><input value={String(config.statusEndpointTemplate ?? "")} onChange={(event) => setConfig("statusEndpointTemplate", event.target.value)} /></label>
-          <label><strong>Content Endpoint Template</strong><input value={String(config.contentEndpointTemplate ?? "")} onChange={(event) => setConfig("contentEndpointTemplate", event.target.value)} /></label>
+          <label><strong>Submit Endpoint</strong><input aria-label="Video Submit Endpoint" value={String(config.submitEndpoint ?? "")} onChange={(event) => setConfig("submitEndpoint", event.target.value)} /></label>
+          <label><strong>Status Endpoint Template</strong><input aria-label="Video Status Endpoint Template" value={String(config.statusEndpointTemplate ?? "")} onChange={(event) => setConfig("statusEndpointTemplate", event.target.value)} /></label>
+          {isGeneric && <label><strong>视频下载方式</strong><select aria-label="视频下载方式" value={usesResultUrl ? "result_url" : "content_endpoint"} onChange={(event) => {
+            const next = { ...config };
+            if (event.target.value === "result_url") next.contentUrlPath = "data.result.video_url";
+            else delete next.contentUrlPath;
+            onChange({ ...value, adapterConfig: next });
+          }}><option value="content_endpoint">通过 Content Endpoint 下载</option><option value="result_url">读取查询结果中的视频直链</option></select></label>}
+          {usesResultUrl
+            ? <label><strong>视频结果 URL 路径</strong><input aria-label="视频结果 URL 路径" value={String(config.contentUrlPath ?? "")} placeholder="data.result.video_url" onChange={(event) => setConfig("contentUrlPath", event.target.value)} /></label>
+            : <label><strong>Content Endpoint Template</strong><input aria-label="Video Content Endpoint Template" value={String(config.contentEndpointTemplate ?? "")} onChange={(event) => setConfig("contentEndpointTemplate", event.target.value)} /></label>}
           <label><strong>Model Parameter</strong><input value={String(config.modelParameter ?? "model")} onChange={(event) => setConfig("modelParameter", event.target.value)} /></label>
           <label><strong>Prompt Parameter</strong><input value={String(config.promptParameter ?? "prompt")} onChange={(event) => setConfig("promptParameter", event.target.value)} /></label>
           <label><strong>Duration Parameter</strong><select value={String(config.durationParameter ?? "seconds")} onChange={(event) => setConfig("durationParameter", event.target.value)}><option value="none">不发送</option><option value="seconds">seconds</option><option value="duration">duration</option></select></label>
@@ -1210,19 +1187,28 @@ function VideoAdapterEditor({ value, onChange }: {
           <label><strong>Reference Audios Parameter</strong><input value={String(config.referenceAudiosParameter ?? "")} onChange={(event) => setConfig("referenceAudiosParameter", event.target.value)} placeholder="未配置时带音频 Route 不可用" /></label>
           <label><strong>Task ID Path</strong><input value={String(config.taskIdPath ?? "id")} onChange={(event) => setConfig("taskIdPath", event.target.value)} /></label>
           <label><strong>Status Path</strong><input value={String(config.statusPath ?? "status")} onChange={(event) => setConfig("statusPath", event.target.value)} /></label>
-          <label><strong>Video Available Path</strong><input value={String(config.videoAvailablePath ?? "video_available")} onChange={(event) => setConfig("videoAvailablePath", event.target.value)} /></label>
-          <label><strong>Asset State Path</strong><input value={String(config.assetStatePath ?? "asset_state")} onChange={(event) => setConfig("assetStatePath", event.target.value)} /></label>
+          {!isMikoto && <label><strong>Video Available Path</strong><input value={String(config.videoAvailablePath ?? "video_available")} onChange={(event) => setConfig("videoAvailablePath", event.target.value)} /></label>}
+          {!isMikoto && <label><strong>Asset State Path</strong><input value={String(config.assetStatePath ?? "asset_state")} onChange={(event) => setConfig("assetStatePath", event.target.value)} /></label>}
           <label><strong>Poll After Path</strong><input value={String(config.pollAfterMsPath ?? "poll_after_ms")} onChange={(event) => setConfig("pollAfterMsPath", event.target.value)} /></label>
           <label><strong>Idempotency Header</strong><input value={String(config.idempotencyHeader ?? "Idempotency-Key")} onChange={(event) => setConfig("idempotencyHeader", event.target.value)} /></label>
           <label><strong>Processing Statuses</strong><input value={stringArray(config.processingStatuses).join(", ")} onChange={(event) => setConfig("processingStatuses", event.target.value.split(",").map((item) => item.trim()).filter(Boolean))} /></label>
           <label><strong>Completed Statuses</strong><input value={stringArray(config.completedStatuses).join(", ")} onChange={(event) => setConfig("completedStatuses", event.target.value.split(",").map((item) => item.trim()).filter(Boolean))} /></label>
           <label><strong>Failed Statuses</strong><input value={stringArray(config.failedStatuses).join(", ")} onChange={(event) => setConfig("failedStatuses", event.target.value.split(",").map((item) => item.trim()).filter(Boolean))} /></label>
+          <label><strong>生成音频参数</strong><input aria-label="生成音频参数" value={String(config.generateAudioParameter ?? "")} placeholder="例如 generate_audio；未配置时不发送" onChange={(event) => setConfig("generateAudioParameter", event.target.value)} /></label>
+          <label><strong>默认生成声音</strong><select aria-label="默认生成声音" disabled={!config.generateAudioParameter} value={typeof config.defaultGenerateAudio === "boolean" ? String(config.defaultGenerateAudio) : ""} onChange={(event) => {
+            const next = { ...config };
+            if (event.target.value === "") delete next.defaultGenerateAudio;
+            else next.defaultGenerateAudio = event.target.value === "true";
+            onChange({ ...value, adapterConfig: next });
+          }}><option value="">跟随上游默认</option><option value="true">生成带声音的视频</option><option value="false">不生成声音</option></select></label>
         </div>
-        <div className={styles.switchGrid}>
+        <div className={styles.protocolNotice}>参考图片、视频和音频按数组发送，数量由模型能力设置限制。声音开关与参考音频是独立设置。{usesResultUrl && "结果直链下载不携带渠道密钥；链接失效时重新查询原任务。"}</div>
+        {!isMikoto && <div className={styles.switchGrid}>
           <SwitchField label="等待 Video Available" hint="completed 后仍等待素材可下载" checked={config.requiresVideoAvailable !== false} onChange={(next) => setConfig("requiresVideoAvailable", next)} />
-        </div>
+        </div>}
+        <details className={styles.adapterAdvanced}><summary>视频协议 JSON（只读）</summary><pre>{formatJson(config)}</pre></details>
       </>}
-      {value.adapterKey && !isGeneric && <div className={styles.protocolNotice}>Legacy 适配器使用服务端固定协议与端点；此处不显示可编辑的伪配置，实际生效值由服务端适配器决定。</div>}
+      {value.adapterKey && !isStructured && <div className={styles.protocolNotice}>Legacy 适配器使用服务端固定协议与端点；此处不显示可编辑的伪配置，实际生效值由服务端适配器决定。</div>}
     </div>
   );
 }
@@ -1653,6 +1639,9 @@ export function AiModelCenter({ request, providers, onError, onNotice }: Props) 
       const preparedAdapterConfig = imageAdapterConfigWithRequestParametersDraft(
         draft.adapterKey, draft.adapterConfig, draft.requestParametersDraft,
       );
+      if (detail?.modality === "video" && preparedAdapterConfig) {
+        validateAdapterConfigDraft(preparedAdapterConfig, draft.adapterKey);
+      }
       adapterConfig = preparedAdapterConfig === null ? null : withoutBlankValues(preparedAdapterConfig) as JsonObject;
       if (adapterConfig && preparedAdapterConfig?.requestParameters !== undefined) {
         adapterConfig.requestParameters = preparedAdapterConfig.requestParameters;

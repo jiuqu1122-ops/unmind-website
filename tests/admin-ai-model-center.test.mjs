@@ -38,6 +38,8 @@ import {
   videoCostDraftForBillingType,
   videoBillingTypeOptions,
   videoPricingDraftForBillingType,
+  videoAdapterConfigFor,
+  videoAdapterOptions,
 } from "../app/admin/ai-model-center-model.ts";
 
 test("summarizes canonical image, chat, and video prices", () => {
@@ -164,7 +166,7 @@ test("keeps capabilities and execution JSON read-only while operational controls
   assert.match(source, /固定收费/);
   assert.match(source, /480p.*540p.*576p.*720p.*768p.*1080p.*1440p.*2k.*4k/);
   assert.match(source, /\+ 添加规格/);
-  assert.match(source, /MINIMAX_NATIVE_VIDEO/);
+  assert.ok(videoAdapterOptions.some(([key]) => key === "MINIMAX_NATIVE_VIDEO"));
   assert.match(source, /当前任务无法调用，请选择一个可用模型并保存/);
   assert.match(source, /查看其他模型为何不可选/);
   assert.match(source, /label="支持图片输入"/);
@@ -398,6 +400,13 @@ test("rejects invalid duration ranges and reference bounds", () => {
   }), /minReferenceImages/);
 });
 
+test("allows Seedance 2.5 reference limits while rejecting values beyond the backend transport ceiling", () => {
+  const capabilities = { maxReferenceImages: 30, maxReferenceVideos: 10, maxReferenceAudios: 10 };
+  assert.doesNotThrow(() => validateCapabilitiesDraft(capabilities));
+  assert.throws(() => validateCapabilitiesDraft({ ...capabilities, maxReferenceVideos: 11 }), /maxReferenceVideos/);
+  assert.throws(() => validateCapabilitiesDraft({ ...capabilities, maxReferenceAudios: 11 }), /maxReferenceAudios/);
+});
+
 test("keeps pricing, cost, and adapter validation schema-specific", () => {
   assert.doesNotThrow(() => validatePricingDraft({
     billingType: "video_duration",
@@ -453,6 +462,7 @@ test("validates only explicit reference request overrides without adding default
 
 const require = createRequire(import.meta.url);
 let imageAdapterEditor;
+let videoAdapterEditor;
 let pricingEditor;
 const loadImageAdapterEditor = async () => {
   if (imageAdapterEditor) return imageAdapterEditor;
@@ -473,13 +483,15 @@ const loadImageAdapterEditor = async () => {
   };
   new Function("require", "exports", compiled)(componentRequire, exports);
   imageAdapterEditor = exports.ImageAdapterEditor;
+  videoAdapterEditor = exports.VideoAdapterEditor;
   pricingEditor = exports.PricingEditor;
   assert.equal(typeof imageAdapterEditor, "function");
   return imageAdapterEditor;
 };
 
-const editorFixture = async (overrides = {}) => {
-  const Editor = await loadImageAdapterEditor();
+const editorFixture = async (overrides = {}, kind = "image") => {
+  const ImageEditor = await loadImageAdapterEditor();
+  const Editor = kind === "video" ? videoAdapterEditor : ImageEditor;
   let changes = 0;
   let value = {
     priority: "100", costProfile: {}, capabilitiesOverride: null,
@@ -520,6 +532,101 @@ const editorFixture = async (overrides = {}) => {
     },
   };
 };
+
+test("selecting Mikoto replaces stale Generic protocol fields while keeping route cost and capabilities", async () => {
+  const editor = await editorFixture({
+    adapterKey: "GENERIC_ASYNC_VIDEO", adapterConfig: { taskIdPath: "old_id", statusPath: "old.status", requiresVideoAvailable: true },
+    priority: "20", costProfile: { currency: "CNY", cnyPerSecond: "0.5" },
+    capabilitiesOverride: { maxReferenceImages: 9, maxReferenceVideos: 3, maxReferenceAudios: 3 },
+  }, "video");
+  const before = structuredClone(editor.value);
+  assert.ok(videoAdapterOptions.some(([key]) => key === "MIKOTO_VIDEO"));
+  editor.select("视频调用适配器", "MIKOTO_VIDEO");
+  const config = editor.value.adapterConfig;
+  assert.equal(config.submitEndpoint, "/v1/videos/generations");
+  assert.equal(config.statusEndpointTemplate, "/v1/videos/{taskId}");
+  assert.equal(config.taskIdPath, "task_id");
+  assert.equal(config.statusPath, "data.status");
+  assert.equal(config.contentUrlPath, "data.result.video_url");
+  assert.equal(config.durationParameter, "duration");
+  assert.equal(config.resolutionParameter, "resolution");
+  assert.equal(config.aspectRatioParameter, "ratio");
+  assert.equal(config.referenceImagesParameter, "images");
+  assert.equal(config.referenceVideosParameter, "videos");
+  assert.equal(config.referenceAudiosParameter, "audios");
+  assert.equal(config.referenceSerialization, "array");
+  assert.equal(config.generateAudioParameter, "generate_audio");
+  assert.equal(config.requiresVideoAvailable, false);
+  assert.equal(Object.hasOwn(config, "defaultGenerateAudio"), false);
+  validateAdapterConfigDraft(config, editor.value.adapterKey);
+  assert.equal(editor.value.priority, before.priority);
+  assert.deepEqual(editor.value.costProfile, before.costProfile);
+  assert.deepEqual(editor.value.capabilitiesOverride, before.capabilitiesOverride);
+  assert.deepEqual(editor.value.executionConfig, before.executionConfig);
+  assert.equal(editor.controls().has("Video Content Endpoint Template"), false);
+  assert.equal(editor.controls().get("视频结果 URL 路径").props.value, "data.result.video_url");
+  assert.doesNotMatch(editor.html(), /<strong>Video Available Path|等待 Video Available|Legacy 适配器使用服务端固定协议/);
+});
+
+test("Mikoto audio defaults round-trip true, false and unset through the editor without changing reference audio", async () => {
+  const editor = await editorFixture({ adapterKey: "MIKOTO_VIDEO", adapterConfig: videoAdapterConfigFor("MIKOTO_VIDEO", null) }, "video");
+  for (const [value, expected] of [["true", true], ["false", false], ["", undefined]]) {
+    editor.select("默认生成声音", value);
+    const saved = JSON.parse(JSON.stringify(editor.value.adapterConfig));
+    assert.equal(saved.defaultGenerateAudio, expected);
+    assert.equal(saved.referenceAudiosParameter, "audios");
+    validateAdapterConfigDraft(saved, "MIKOTO_VIDEO");
+    const reopened = await editorFixture({ adapterKey: "MIKOTO_VIDEO", adapterConfig: saved }, "video");
+    assert.equal(reopened.controls().get("默认生成声音").props.value, value);
+  }
+});
+
+test("Generic video keeps Content Endpoint downloads by default and can explicitly switch to a result URL", async () => {
+  const editor = await editorFixture({ adapterKey: "GENERIC_ASYNC_VIDEO", adapterConfig: null }, "video");
+  assert.equal(editor.changes, 0);
+  assert.equal(editor.value.adapterConfig, null);
+  assert.equal(editor.controls().get("视频下载方式").props.value, "content_endpoint");
+  editor.select("视频下载方式", "result_url");
+  editor.select("视频结果 URL 路径", "");
+  assert.equal(editor.controls().has("视频结果 URL 路径"), true);
+  assert.throws(() => validateAdapterConfigDraft(editor.value.adapterConfig, "GENERIC_ASYNC_VIDEO"), /视频 URL 路径/);
+  editor.select("视频结果 URL 路径", "data.result.video_url");
+  const saved = JSON.parse(JSON.stringify(editor.value.adapterConfig));
+  const reopened = await editorFixture({ adapterKey: "GENERIC_ASYNC_VIDEO", adapterConfig: saved }, "video");
+  assert.equal(reopened.controls().get("视频下载方式").props.value, "result_url");
+  assert.equal(reopened.controls().has("Video Content Endpoint Template"), false);
+  editor.select("视频下载方式", "content_endpoint");
+  assert.equal(Object.hasOwn(editor.value.adapterConfig, "contentUrlPath"), false);
+  assert.equal(editor.controls().get("Video Content Endpoint Template").props.value, "/v1/videos/{taskId}/content");
+  assert.doesNotThrow(() => validateAdapterConfigDraft(editor.value.adapterConfig, "GENERIC_ASYNC_VIDEO"));
+});
+
+test("leaving Mikoto or restoring defaults removes its stale settings and retains the rest of the route", async () => {
+  const editor = await editorFixture({ adapterKey: "MIKOTO_VIDEO", adapterConfig: {
+    ...videoAdapterConfigFor("MIKOTO_VIDEO", null), submitEndpoint: "/custom/videos", defaultGenerateAudio: false,
+  }, costProfile: { currency: "USD", usdPerSecond: "0.1" } }, "video");
+  editor.controls().get("恢复视频协议默认配置").props.onClick();
+  assert.equal(editor.value.adapterConfig.submitEndpoint, "/v1/videos/generations");
+  assert.equal(Object.hasOwn(editor.value.adapterConfig, "defaultGenerateAudio"), false);
+  editor.select("视频调用适配器", "GENERIC_ASYNC_VIDEO");
+  assert.equal(editor.value.adapterConfig.taskIdPath, "id");
+  assert.equal(editor.value.adapterConfig.requiresVideoAvailable, true);
+  assert.equal(Object.hasOwn(editor.value.adapterConfig, "contentUrlPath"), false);
+  assert.equal(Object.hasOwn(editor.value.adapterConfig, "generateAudioParameter"), false);
+  editor.select("视频调用适配器", "SEEDANCE_VIDEO");
+  assert.equal(editor.value.adapterConfig, null);
+  assert.deepEqual(editor.value.costProfile, { currency: "USD", usdPerSecond: "0.1" });
+});
+
+test("video URL, reference and audio configuration is validated before saving", () => {
+  for (const config of [{ defaultGenerateAudio: "false" }, { requiresVideoAvailable: "false" },
+    { generateAudioParameter: true }, { contentUrlPath: 5 }, { defaultGenerateAudio: false },
+    { referenceImagesParameter: "images" }, { statusEndpointTemplate: "/v1/videos" },
+    { submitEndpoint: "https://other.example/videos" }]) {
+    assert.throws(() => validateAdapterConfigDraft(config, "GENERIC_ASYNC_VIDEO"));
+  }
+  assert.doesNotThrow(() => validateAdapterConfigDraft({ generateAudioParameter: "generate_audio", defaultGenerateAudio: false }, "MIKOTO_VIDEO"));
+});
 
 test("Generic reference controls stay unset until selected and round-trip explicit values", async () => {
   const editor = await editorFixture({ adapterConfig: {
