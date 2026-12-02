@@ -62,7 +62,7 @@ export function SiteHeader({ active = "home" }: { active?: SiteSection }) {
 export function SiteFooter() {
   return <footer className="site-footer" id="contact">
     <div className="footer-inner">
-      <div><Link className="brand" href="/"><LogoMark /><strong>灵感<span>harness</span></strong></Link><p>灵感抽屉 · 设计与创意工作台</p></div>
+      <div><Link className="brand" href="/"><LogoMark /><strong>灵感<span>harness</span></strong></Link><p>设计师的一站式harness</p></div>
       <div className="footer-links"><Link href="/space/">灵感空间</Link><a href={releaseUrl}>版本记录</a><Link href="/admin/">管理入口</Link></div>
       <a className="contact-link" href="/contact-wechat-qr.png" target="_blank" rel="noreferrer">
         {/* eslint-disable-next-line @next/next/no-img-element */}

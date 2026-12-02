@@ -11,17 +11,19 @@ const tools = [
 export default function Home() {
   return <main id="top">
     <SiteHeader />
-    <section className="landing-hero wrap" aria-labelledby="hero-title">
-      <div className="hero-intro">
-        <p className="product-kind"><span aria-hidden="true" /> 设计师的 AI 桌面工作台</p>
-        <h1 id="hero-title">从一个想法，<br />到一份作品。</h1>
-        <p className="lead">和灵感harness 一起找参考、推敲方案，把设计过程整理成可以预览、编辑和交付的文件。</p>
-        <div className="hero-actions"><DownloadButton compact /><Link className="quiet-link" href="#workspace">看看工作台 <span aria-hidden="true">↘</span></Link></div>
+    <section id="workspace" className="landing-hero wrap" aria-labelledby="hero-title">
+      <div className="hero-intro" id="product">
+        <h1 id="hero-title">设计师的<span>一站式harness</span></h1>
+        <p className="lead">在项目对话里找参考，打开画布比较方案，用 CMF 工具研究材质，再把设计过程整理成可编辑的演示稿。</p>
+        <div className="hero-actions"><DownloadButton compact /><Link className="quiet-link" href="#presentation">看演示稿示例 <span aria-hidden="true">↘</span></Link></div>
         <a className="version-link" href={releaseUrl}>Windows x64 <i /> 查看版本记录 ↗</a>
       </div>
-      <div id="presentation"><PresentationPreview /></div>
+      <WorkspacePreview />
     </section>
-    <WorkspacePreview />
+    <section id="presentation" className="workspace-section wrap" aria-labelledby="presentation-title">
+      <div><h2 id="presentation-title">把调研做成提案</h2><p className="lead">对话里读过的资料可以带进下一轮，来源链接可保存在演讲者备注。生成 PowerPoint 后，在文件卡里就能逐页预览。</p></div>
+      <PresentationPreview />
+    </section>
     <aside className="release-note wrap" aria-label="桌面版更新">
       <strong>10.0.11 更新</strong><p>在对话中复测自己做的插件。工作区编译出的 Windows EXE 可以从文件卡打开、定位或另存。</p>
       <a href="https://github.com/jiuqu1122-ops/inspiration-drawer/releases/tag/v10.0.11">查看更新说明 ↗</a>

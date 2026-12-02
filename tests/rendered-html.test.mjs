@@ -22,7 +22,9 @@ test("renders the finished Inspiration Drawer landing page", async () => {
 
   const html = await response.text();
   assert.match(html, /<html[^>]+lang="zh-CN"/i);
-  assert.match(html, /<title>灵感harness（灵感抽屉）｜设计师的 AI 桌面工作台<\/title>/);
+  assert.match(html, /<title>灵感harness（灵感抽屉）｜设计师的一站式harness<\/title>/);
+  assert.match(html, /<h1[^>]*>设计师的<span>一站式harness<\/span><\/h1>/);
+  assert.match(html, /<img[^>]+src="\/workbench\/desktop-chat\.png"/);
   for (const text of ["项目对话", "无限画布", "本地插件", "随身音箱提案.pptx", "下一页幻灯片", "预览示例"]) {
     assert.ok(html.includes(text), text);
   }
