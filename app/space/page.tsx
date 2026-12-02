@@ -5,7 +5,7 @@ import styles from "./space.module.css";
 
 export const metadata: Metadata = {
   title: "灵感空间｜分享节点预设、工作流与提示词",
-  description: "浏览、分享和下载灵感抽屉节点预设、工作流与创作提示词。",
+  description: "浏览、分享和下载灵感harness 节点预设、工作流、创作提示词和 Markdown 智能体。",
 };
 
 export default function InspirationSpacePage() {

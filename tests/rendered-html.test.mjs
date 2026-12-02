@@ -22,16 +22,13 @@ test("renders the finished Inspiration Drawer landing page", async () => {
 
   const html = await response.text();
   assert.match(html, /<html[^>]+lang="zh-CN"/i);
-  assert.match(html, /<title>灵感抽屉｜为灵感留一个位置<\/title>/i);
-  assert.match(html, /放进同一张无限画布/);
-  assert.match(html, /本地优先/);
-  assert.match(html, /创作内容不入库/);
-  assert.match(html, /素材集中管理/);
-  assert.match(html, /内置工业设计工作流/);
-  assert.match(html, /一键完成设计全流程/);
-  assert.match(html, /一键模特换装/);
-  assert.match(html, /一键详情页生成/);
-  assert.match(html, /角色设定套图/);
+  assert.match(html, /<title>灵感harness（灵感抽屉）｜设计师的 AI 桌面工作台<\/title>/);
+  for (const text of ["项目对话", "无限画布", "本地插件", "随身音箱提案.pptx", "下一页幻灯片", "预览示例"]) {
+    assert.ok(html.includes(text), text);
+  }
+  for (const route of ["/#workspace", "/features/materials/", "/features/notes/", "/features/pin/", "/space/"]) {
+    assert.ok(html.includes('href="' + route + '"'), route);
+  }
   assert.match(html, /Windows 版/);
   assert.match(html, /macOS Preview/);
   assert.match(html, /Android 版/);
@@ -57,15 +54,16 @@ test("renders the product feature pages", async () => {
   ]);
 
   assert.match(materials, /把散落的素材/);
-  assert.match(materials, /方向盘概念素材/);
-  assert.match(notes, /灵感随手记/);
-  assert.match(notes, /2026 年 7 月/);
+  assert.match(materials, /随身音箱/);
+  assert.match(notes, /下一版要看的细节/);
+  assert.match(notes, /从对话安排/);
   assert.match(pin, /重要参考/);
-  assert.match(pin, /2 个窗口已置顶/);
+  assert.match(pin, /置顶参考/);
 
   for (const html of [materials, notes, pin]) {
     assert.match(html, /inspirationdrawer-1475663212\.cos\.ap-singapore\.myqcloud\.com\/downloads\/windows\/Inspiration-Harness-x64-setup\.exe/);
-    assert.match(html, /inspirationdrawer-1475663212\.cos\.ap-singapore\.myqcloud\.com\/downloads\/macos\/preview\/Inspiration-Drawer-macOS-Preview\.zip/);
+    assert.match(html, /href="\/#download"/);
+    assert.match(html, /downloads\/macos\/preview\/Inspiration-Drawer-macOS-Preview\.zip/);
   }
 });
 
@@ -76,7 +74,7 @@ test("renders inspiration space and the web admin console", async () => {
   ]);
 
   assert.match(space, /灵感空间/);
-  assert.match(space, /节点预设、工作流与创作提示词/);
+  assert.match(space, /节点预设、工作流、创作提示词/);
   assert.match(space, /提示词分享/);
   assert.match(space, /上传前自动压缩/);
   assert.match(admin, /管理员后台/);

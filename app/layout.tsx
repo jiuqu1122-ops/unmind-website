@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "灵感抽屉｜为灵感留一个位置",
-  description: "灵感抽屉是一款本地优先的无限画布创作工具，集中管理素材并内置工业设计工作流，一键完成从需求拆解到交付整理的设计全流程。",
+  title: "灵感harness（灵感抽屉）｜设计师的 AI 桌面工作台",
+  description: "用灵感harness 在项目对话中检索资料、制作可编辑的演示稿，在无限画布上比较方案，并用本地插件处理模型与文件。",
   icons: {
     icon: "/favicon.ico",
     shortcut: "/favicon.ico",

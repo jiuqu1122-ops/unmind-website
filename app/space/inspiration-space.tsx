@@ -464,26 +464,20 @@ export function InspirationSpace() {
     <>
       <section className={styles.hero}>
         <div>
-          <span>INSPIRATION SPACE</span>
-          <h1>把好用的预设，<br /><em>分享给更多创作者。</em></h1>
-          <p>浏览和分享灵感抽屉节点预设、工作流、创作提示词与 Markdown 智能体。带图 JSON 会在上传前自动压缩，智能体可下载到 Chat 使用。</p>
-          <div className={styles.heroActions}>
-            <button onClick={() => setShowSubmit(true)}>＋ 分享灵感</button>
-            <small>投稿审核后公开 · 支持 JSON、Markdown 与生成效果图</small>
-          </div>
+          <h1>灵感空间</h1>
+          <p>浏览社区分享的节点预设、工作流、创作提示词与 Markdown 智能体。选一个带进自己的项目，也可以把你的做法分享出来。</p>
         </div>
-        <div className={styles.heroVisual}>
-          <article><span>WORKFLOW</span><strong>产品主视觉生成</strong><i>3 张参考图</i></article>
-          <article><span>NODE PRESET</span><strong>CMF 质感增强</strong><i>拖入画布即可使用</i></article>
-          <article><span>PROMPT</span><strong>角色一致性提示词</strong><i>一键复制开始创作</i></article>
+        <div className={styles.heroActions}>
+          <button onClick={() => setShowSubmit(true)}>＋ 分享灵感</button>
+          <small>投稿审核后公开 · 展示图在上传前自动压缩</small>
         </div>
       </section>
 
       <section className={styles.library}>
         <header>
-          <div><span>COMMUNITY LIBRARY</span><h2>最新分享</h2><p>{items.length} 个公开资源 · 累计下载 {totalDownloads} 次</p></div>
+          <div><h2>最新分享</h2><p>{items.length} 个公开资源 · 累计下载 {totalDownloads} 次</p></div>
           <form onSubmit={(event) => { event.preventDefault(); void loadItems(kindFilter, query); }}>
-            <select value={kindFilter} onChange={(event) => { const value = event.target.value as "" | ShareKind; setKindFilter(value); void loadItems(value, query); }}>
+            <select aria-label="资源类型" value={kindFilter} onChange={(event) => { const value = event.target.value as "" | ShareKind; setKindFilter(value); void loadItems(value, query); }}>
               <option value="">全部类型</option>
               <option value="WORKFLOW">工作流</option>
               <option value="NODE_PRESET">节点预设</option>

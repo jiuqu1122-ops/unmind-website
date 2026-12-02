@@ -21,121 +21,54 @@ export const mobileDownloadUrl =
 export const tutorialVideoUrl =
   "https://inspirationdrawer-1475663212.cos.ap-singapore.myqcloud.com/website/tutorials/be07f0efa479d062/inspiration-drawer-tutorial.mp4";
 
+export const releaseUrl = "https://github.com/jiuqu1122-ops/inspiration-drawer/releases/latest";
+
 export function LogoMark({ small = false }: { small?: boolean }) {
   return <span className={small ? "logo-mark small" : "logo-mark"} aria-hidden="true" />;
 }
 
-type DownloadPlatform = "windows" | "macos" | "android";
-
-const platformDownloads: Record<DownloadPlatform, { url: string; mark: string; label: string; detail: string; aria: string }> = {
-  windows: {
-    url: downloadUrl,
-    mark: "⊞",
-    label: "Windows 版",
-    detail: "Windows 10 / 11",
-    aria: "下载灵感harness Windows 安装包",
-  },
-  macos: {
-    url: macosDownloadUrl,
-    mark: "⌘",
-    label: "macOS Preview",
-    detail: "Apple 芯片 · macOS 12+",
-    aria: "下载灵感抽屉 macOS Apple Silicon Preview 压缩包",
-  },
-  android: {
-    url: mobileDownloadUrl,
-    mark: "A",
-    label: "Android 版",
-    detail: "手机与平板 · Android 7+",
-    aria: "下载灵感抽屉 Android 移动端 APK",
-  },
+const downloads = {
+  windows: { url: downloadUrl, label: "Windows 版", detail: "Windows 10 / 11 · x64" },
+  macos: { url: macosDownloadUrl, label: "macOS Preview", detail: "macOS 12+ · Apple 芯片" },
+  android: { url: mobileDownloadUrl, label: "Android 版", detail: "Android 7+ · 手机与平板" },
 };
 
-export function DownloadButton({ compact = false, platform = "windows" }: { compact?: boolean; platform?: DownloadPlatform }) {
-  const download = platformDownloads[platform];
-  const className = ["download-button", `platform-${platform}`, compact ? "compact" : ""].filter(Boolean).join(" ");
-
-  return (
-    <a className={className} href={download.url} download aria-label={download.aria}>
-      <span className="download-mark" aria-hidden="true">{download.mark}</span>
-      <span className="download-button-copy">
-        <strong>{download.label}</strong>
-        {!compact && <small>{download.detail}</small>}
-      </span>
-      <span className="download-arrow" aria-hidden="true">↘</span>
-    </a>
-  );
+export function DownloadButton({ compact = false, platform = "windows" }: { compact?: boolean; platform?: keyof typeof downloads }) {
+  const { url, label, detail } = downloads[platform];
+  return <a className={compact ? `download-link compact${platform === "windows" ? "" : " secondary"}` : "download-link"} href={url} download aria-label={`下载 ${label} · ${detail}`}>
+    <span><strong>{compact && "下载 "}{label}</strong>{!compact && <small>{detail}</small>}</span>
+    <span className="download-glyph" aria-hidden="true">↓</span>
+  </a>;
 }
 
-export function MobileDownloadButton({ compact = false }: { compact?: boolean }) {
-  return <DownloadButton compact={compact} platform="android" />;
-}
-
-type SiteSection = "home" | "tutorial" | "materials" | "notes" | "pin" | "space" | "admin";
-
-const navigation = [
-  { id: "home", href: "/", label: "首页" },
+type SiteSection = "home" | "materials" | "notes" | "pin" | "space" | "admin";
+const nav = [
+  { id: "home", href: "/#workspace", label: "工作台" },
+  { id: "tools", href: "/#tools", label: "桌面工具" },
+  { id: "space", href: "/space/", label: "灵感空间" },
   { id: "tutorial", href: "/#tutorial", label: "使用教程" },
-  { id: "materials", href: "/features/materials", label: "素材管理" },
-  { id: "notes", href: "/features/notes", label: "便签日程" },
-  { id: "pin", href: "/features/pin", label: "截图置顶" },
-  { id: "space", href: "/space", label: "灵感空间" },
-] as const;
+];
 
 export function SiteHeader({ active = "home" }: { active?: SiteSection }) {
-  return (
-    <header className="site-header">
-      <Link className="brand" href="/" aria-label="灵感抽屉首页">
-        <LogoMark />
-        <span><strong>灵感抽屉</strong><small>INSPIRATION DRAWER</small></span>
-      </Link>
-      <nav aria-label="主导航">
-        {navigation.map((item) => (
-          <Link key={item.id} href={item.href} className={active === item.id ? "current" : undefined} aria-current={active === item.id ? "page" : undefined}>{item.label}</Link>
-        ))}
-        <Link href="/#contact">联系我们</Link>
-        <Link href="/#download">立即下载</Link>
-      </nav>
-      <details className="mobile-menu">
-        <summary aria-label="打开导航" title="打开导航">☰</summary>
-        <div>
-          {navigation.map((item) => <Link key={item.id} href={item.href}>{item.label}</Link>)}
-          <Link href="/#contact">联系我们</Link>
-          <Link href="/#download">立即下载</Link>
-        </div>
-      </details>
-    </header>
-  );
+  return <header className="site-header">
+    <div className="site-header-inner">
+      <Link className="brand" href="/" aria-label="灵感harness 首页"><LogoMark /><strong>灵感<span>harness</span></strong></Link>
+      <nav aria-label="主导航">{nav.map(item => <Link key={item.id} href={item.href} aria-current={item.id === active && active !== "home" ? "page" : undefined}>{item.label}</Link>)}</nav>
+      <Link className="header-download" href="/#download">下载客户端 <span aria-hidden="true">↓</span></Link>
+    </div>
+  </header>;
 }
 
 export function SiteFooter() {
-  return (
-    <>
-      <section className="contact-section" id="contact" aria-labelledby="contact-title">
-        <div className="contact-copy">
-          <span>CONTACT · WECHAT</span>
-          <h2 id="contact-title">有问题，直接聊聊。</h2>
-          <p>产品使用、商务合作或售后支持，欢迎使用微信扫码联系。</p>
-          <small>工作时间内会尽快回复。</small>
-        </div>
-        <a
-          className="contact-qr-card"
-          href="/contact-wechat-qr.png"
-          target="_blank"
-          rel="noreferrer"
-          aria-label="查看微信联系方式二维码原图"
-        >
-          {/* Keep the QR asset pixel-exact instead of routing it through image optimization. */}
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/contact-wechat-qr.png" alt="微信联系方式二维码" width="654" height="645" />
-          <span><strong>微信联系</strong><small>扫码添加 · 点击查看原图</small></span>
-        </a>
-      </section>
-      <footer>
-        <Link className="footer-brand" href="/"><LogoMark small /><strong>灵感抽屉</strong></Link>
-        <p>本地优先的无限画布创作工具。</p>
-        <span>© {new Date().getFullYear()} UNMIND.ART · <Link href="/admin">管理入口</Link></span>
-      </footer>
-    </>
-  );
+  return <footer className="site-footer" id="contact">
+    <div className="footer-inner">
+      <div><Link className="brand" href="/"><LogoMark /><strong>灵感<span>harness</span></strong></Link><p>灵感抽屉 · 设计与创意工作台</p></div>
+      <div className="footer-links"><Link href="/space/">灵感空间</Link><a href={releaseUrl}>版本记录</a><Link href="/admin/">管理入口</Link></div>
+      <a className="contact-link" href="/contact-wechat-qr.png" target="_blank" rel="noreferrer">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img width="58" height="58" src="/contact-wechat-qr.png" loading="lazy" alt="微信联系二维码" />
+        <span><strong>联系我们</strong><small>微信扫码 · 点击放大</small></span>
+      </a>
+    </div>
+  </footer>;
 }
