@@ -23,7 +23,7 @@ export default function Home() {
     </section>
     <CanvasFusion />
     <aside className="release-note wrap" aria-label="桌面版更新">
-      <strong>10.0.11 更新</strong><p>在对话中复测自己做的插件。工作区编译出的 Windows EXE 可以从文件卡打开、定位或另存。</p>
+      <strong>10.0.11 更新</strong><p>工作区编译出的 Windows EXE 可以从对话中的文件卡打开、定位或另存。</p>
       <a href="https://github.com/jiuqu1122-ops/inspiration-drawer/releases/tag/v10.0.11">查看更新说明 ↗</a>
     </aside>
     <section id="tools" className="tools-section"><div className="wrap">
@@ -38,7 +38,7 @@ export default function Home() {
       </video>
     </section>
     <div className="privacy-detail wrap" id="privacy"><details><summary>项目文件存在哪里？聊天有哪些权限？</summary><p>素材库和画布项目保存在本机。使用云端模型时，本轮请求所需的文字、参考图或文件内容会发送给相应服务。桌面会话可选择「仅可查看」「工作区内修改」或「完全权限」，按任务决定可访问的范围。</p></details></div>
-    <section id="download" className="download-section"><div className="wrap download-inner"><div><h2>下载灵感harness</h2><p>Windows 桌面版支持项目对话、插件与签名更新。<br />也可按设备选择 Mac 预览版或 Android 移动端。</p></div>
+    <section id="download" className="download-section"><div className="wrap download-inner"><div><h2>下载灵感harness</h2><p>在 Windows 桌面版中使用项目对话、无限画布和素材抽屉。<br />也可按设备选择 Mac 预览版或 Android 移动端。</p></div>
       <div className="download-options"><DownloadButton /><DownloadButton platform="macos" /><DownloadButton platform="android" />
         <p>Mac 预览版适用于 Apple 芯片，首次打开请参照压缩包内的 README。</p></div>
     </div></section>

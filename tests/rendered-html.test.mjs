@@ -25,13 +25,13 @@ test("renders the finished Inspiration Drawer landing page", async () => {
   assert.match(html, /<title>灵感harness（灵感抽屉）｜设计师的一站式harness<\/title>/);
   assert.match(html, /<h1[^>]*>设计师的<span>一站式harness<\/span><\/h1>/);
   assert.match(html, /<img[^>]+src="\/workbench\/desktop-chat\.png"/);
-  for (const text of ["项目对话", "无限画布", "本地插件", "产品主体图", "融合参考图", "溶图结果", "画布实机"]) {
+  for (const text of ["项目对话", "无限画布", "素材抽屉", "产品主体图", "融合参考图", "溶图结果", "画布实机"]) {
     assert.ok(html.includes(text), text);
   }
   assert.match(html, /href="#canvas-fusion"/);
   assert.match(html, /id="canvas-fusion"/);
   assert.match(html, /<img[^>]+src="\/workbench\/canvas-fusion\.png"/);
-  assert.doesNotMatch(html, /把调研做成提案|随身音箱提案\.pptx|#presentation/);
+  assert.doesNotMatch(html, /本地插件|把调研做成提案|随身音箱提案\.pptx|#presentation/);
   for (const route of ["/#workspace", "/features/materials/", "/features/notes/", "/features/pin/", "/space/"]) {
     assert.ok(html.includes('href="' + route + '"'), route);
   }

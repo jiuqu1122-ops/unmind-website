@@ -4,9 +4,9 @@ import Image from "next/image";
 import { useState } from "react";
 
 const modes = [
-  { label: "项目对话", file: "desktop-chat.png", width: 1818, height: 1317, alt: "灵感harness 桌面端主页：左侧是项目与会话，中间是工作区输入框，下方可打开画布、抽屉、CMF 和插件。", caption: "桌面端 · 对话主页" },
+  { label: "项目对话", file: "desktop-chat.png", width: 1818, height: 1317, alt: "灵感harness 桌面端主页，左侧是项目与会话，中间是工作区输入框，下方可打开画布、抽屉和 CMF 工具。", caption: "桌面端 · 对话主页" },
   { label: "无限画布", file: "canvas-fusion.png", width: 2637, height: 1890, alt: "无限画布实机截图，鼠标主体和有机造型参考连到右侧的两个溶图结果。", caption: "无限画布 · 鼠标造型溶图" },
-  { label: "本地插件", file: "cad-panel.webp", width: 1050, height: 886, alt: "吸塑成型插件中导入的 STEP 箱壳模型、参数和剖面曲线。", caption: "插件实测 · STEP 模型导入" },
+  { label: "素材抽屉", file: "material-drawer.png", width: 2463, height: 1722, alt: "主抽屉的图片视图，左侧列出收纳夹，右侧按缩略图展示产品渲染和人物设计参考。", caption: "素材抽屉 · 图片视图" },
 ];
 
 export function WorkspacePreview() {
