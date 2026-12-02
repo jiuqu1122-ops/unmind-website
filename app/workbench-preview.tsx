@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useState } from "react";
 
 const slides = [
@@ -41,7 +42,7 @@ export function WorkspacePreview() {
     </div>
     <figure id="mode-example" className="mode-preview"><figcaption><span className="window-lights" aria-hidden="true"><i /><i /><i /></span>{mode.caption}</figcaption>
       {current === 0 ? <div className="chat-example"><div className="chat-request">把随身音箱的外观和材质整理成两页提案。</div>
-        <div className="chat-reply"><span className="logo-mark small" aria-hidden="true" /><div>第一页展示整体造型，第二页放大网孔、旋钮和挂绳。<a href="#presentation" className="example-file"><i className="screen-symbol" aria-hidden="true" /><span><strong>随身音箱提案.pptx</strong><small>PowerPoint 演示文稿 · 2 页</small></span><b>预览 ↗</b></a></div></div>
+        <div className="chat-reply"><span className="logo-mark small" aria-hidden="true" /><div>第一页展示整体造型，第二页放大网孔、旋钮和挂绳。<Link href="/#presentation" className="example-file"><i className="screen-symbol" aria-hidden="true" /><span><strong>随身音箱提案.pptx</strong><small>PowerPoint 演示文稿 · 2 页</small></span><b>预览 ↗</b></Link></div></div>
       </div> : <div className={`mode-image mode-${current}`}><Image unoptimized src={`/workbench/${current === 1 ? "canvas" : "cad-panel"}.webp`} width={current === 1 ? 1280 : 1050} height={current === 1 ? 640 : 886} alt={current === 1 ? "产品效果图通过画布节点连接到材质分析和场景图" : "本地插件显示带圆槽的箱壳模型、工艺参数和剖面曲线"} /></div>}
     </figure>
   </section>;
