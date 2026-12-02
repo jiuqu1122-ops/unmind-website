@@ -9,6 +9,25 @@ const modes = [
   { label: "素材抽屉", file: "material-drawer.png", width: 2463, height: 1722, alt: "主抽屉的图片视图，左侧列出收纳夹，右侧按缩略图展示产品渲染和人物设计参考。", caption: "素材抽屉 · 图片视图" },
 ];
 
+const modelDetails = [
+  { label: "对话模型", file: "model-menu.png", alt: "对话模型菜单中的 GPT 和 Gemini 选项", size: "380.29% 175.74%", position: "72.93% 59.38%", ratio: "340 / 338" },
+  { label: "图像生成", file: "image-settings.png", alt: "图像生成面板中的模型、比例和清晰度设置", size: "166.48% 210%", position: "28.93% 44.95%", ratio: "364 / 180" },
+];
+
+function ModelSpotlight() {
+  const [selected, setSelected] = useState(0);
+  const detail = modelDetails[selected];
+  const src = `/workbench/${detail.file}`;
+  return <aside className="model-lens" aria-label="模型设置放大图">
+    <h3>前沿模型随意选择</h3>
+    <div className="model-choices" role="group" aria-label="选择放大细节">{modelDetails.map((item, i) =>
+      <button key={item.file} type="button" aria-pressed={selected === i} onClick={() => setSelected(i)}>{item.label}</button>)}</div>
+    <a href={src} target="_blank" rel="noreferrer" aria-label={`放大查看${detail.label}原图`}>
+      <span role="img" aria-label={detail.alt} style={{ aspectRatio: detail.ratio, backgroundImage: `url(${src})`, backgroundSize: detail.size, backgroundPosition: detail.position }} />
+    </a>
+  </aside>;
+}
+
 export function WorkspacePreview() {
   const [current, setCurrent] = useState(0);
   const mode = modes[current];
@@ -17,9 +36,12 @@ export function WorkspacePreview() {
     <div className="mode-list" role="group" aria-label="选择软件界面">{modes.map((item, index) =>
       <button key={item.file} type="button" aria-pressed={index === current} aria-controls="workspace-shot" onClick={() => setCurrent(index)}>{item.label}</button>)}</div>
     <figure id="workspace-shot">
+      <div className="workspace-image">
       <a className="shot-link" href={src} target="_blank" rel="noreferrer" aria-label={`查看${mode.label}原图（新窗口）`}>
         <Image unoptimized src={src} width={mode.width} height={mode.height} alt={mode.alt} priority={current === 0} />
       </a>
+      {current === 0 && <ModelSpotlight />}
+      </div>
       <figcaption><span aria-live="polite">{mode.caption}</span><a href={src} target="_blank" rel="noreferrer">查看原图 ↗</a></figcaption>
     </figure>
   </div>;
