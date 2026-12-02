@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { DownloadButton, SiteFooter, SiteHeader, releaseUrl, tutorialVideoUrl } from "./site-shared";
-import { PresentationPreview, WorkspacePreview } from "./workbench-preview";
+import { WorkspacePreview } from "./workbench-preview";
+import { CanvasFusion } from "./canvas-fusion";
 
 const tools = [
   { href: "/features/materials/", name: "素材管理", note: "把图片、视频和网页参考收进项目。", icon: "library" },
@@ -15,15 +16,12 @@ export default function Home() {
       <div className="hero-intro" id="product">
         <h1 id="hero-title">设计师的<span>一站式harness</span></h1>
         <p className="lead">在项目对话里找参考，打开画布比较方案，用 CMF 工具研究材质，再把设计过程整理成可编辑的演示稿。</p>
-        <div className="hero-actions"><DownloadButton compact /><Link className="quiet-link" href="#presentation">看演示稿示例 <span aria-hidden="true">↘</span></Link></div>
+        <div className="hero-actions"><DownloadButton compact /><Link className="quiet-link" href="#canvas-fusion">看画布溶图 <span aria-hidden="true">↘</span></Link></div>
         <a className="version-link" href={releaseUrl}>Windows x64 <i /> 查看版本记录 ↗</a>
       </div>
       <WorkspacePreview />
     </section>
-    <section id="presentation" className="workspace-section wrap" aria-labelledby="presentation-title">
-      <div><h2 id="presentation-title">把调研做成提案</h2><p className="lead">对话里读过的资料可以带进下一轮，来源链接可保存在演讲者备注。生成 PowerPoint 后，在文件卡里就能逐页预览。</p></div>
-      <PresentationPreview />
-    </section>
+    <CanvasFusion />
     <aside className="release-note wrap" aria-label="桌面版更新">
       <strong>10.0.11 更新</strong><p>在对话中复测自己做的插件。工作区编译出的 Windows EXE 可以从文件卡打开、定位或另存。</p>
       <a href="https://github.com/jiuqu1122-ops/inspiration-drawer/releases/tag/v10.0.11">查看更新说明 ↗</a>
