@@ -17,7 +17,13 @@ export default function Home() {
       <div className="hero-intro" id="product">
         <h1 id="hero-title">设计师的<span>一站式harness</span></h1>
         <p className="lead">在项目对话里找参考，打开画布比较方案，用 CMF 工具研究材质，再把设计过程整理成可编辑的演示稿。</p>
-        <div className="hero-actions"><DownloadButton compact /><Link className="quiet-link" href="#canvas-fusion">看画布溶图 <span aria-hidden="true">↘</span></Link></div>
+        <div className="hero-actions">
+          <DownloadButton compact />
+          <div className="hero-case-links">
+            <Link className="quiet-link" href="#canvas-fusion">ID演化 <span aria-hidden="true">↘</span></Link>
+            <Link className="quiet-link" href="#rhino">AI建模 <span aria-hidden="true">↘</span></Link>
+          </div>
+        </div>
         <a className="version-link" href={releaseUrl}>Windows x64 <i /> 查看版本记录 ↗</a>
       </div>
       <WorkspacePreview />

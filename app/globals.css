@@ -43,6 +43,7 @@ img, video { display: block; max-width: 100%; }
 .lead, .tutorial-section p:not(.section-kicker), .feature-steps p { color: var(--muted); font-size: clamp(15px, 1.12vw, 18px); line-height: 1.85; }
 .lead { max-width: 31em; }
 .hero-actions { margin-top: 27px; display: flex; flex-wrap: wrap; align-items: center; gap: 24px; }
+.hero-case-links { display: flex; align-items: center; gap: 18px; }
 .download-link.compact { display: inline-flex; align-items: center; justify-content: center; gap: 20px; padding: 0 19px; min-height: 45px; border-radius: 7px; background: var(--ink); color: #fff; font-size: 14px; }
 .download-link.compact:hover { background: #45463f; }
 .download-glyph { font-size: 19px; }
