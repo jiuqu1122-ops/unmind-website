@@ -44,6 +44,7 @@ export function DownloadButton({ compact = false, platform = "windows" }: { comp
 type SiteSection = "home" | "materials" | "notes" | "pin" | "space" | "admin";
 const nav = [
   { id: "home", href: "/#workspace", label: "工作台" },
+  { id: "rhino", href: "/#rhino", label: "犀牛插件" },
   { id: "tools", href: "/#tools", label: "桌面工具" },
   { id: "space", href: "/space/", label: "灵感空间" },
   { id: "tutorial", href: "/#tutorial", label: "使用教程" },

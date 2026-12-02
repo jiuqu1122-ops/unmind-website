@@ -11,7 +11,7 @@ const modes = [
 
 const modelDetails = [
   { label: "对话模型", file: "model-menu.png", alt: "对话模型菜单中的 GPT 和 Gemini 选项", size: "380.29% 175.74%", position: "72.93% 59.38%", ratio: "340 / 338" },
-  { label: "图像生成", file: "image-settings.png", alt: "图像生成面板中的模型、比例和清晰度设置", size: "166.48% 210%", position: "28.93% 44.95%", ratio: "364 / 180" },
+  { label: "图像模型", file: "image-model-menu.png", alt: "展开的图像模型列表，Nano Banana Pro 已选中，下方可见 GPT Image 2 和 seedream-5.5 等选项", size: "151.35% 185%", position: "53.68% 20.59%", ratio: "370 / 360" },
 ];
 
 function ModelSpotlight() {

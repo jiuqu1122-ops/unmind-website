@@ -101,6 +101,28 @@ h2 { font-size: clamp(32px, 3vw, 48px); line-height: 1.22; letter-spacing: -.055
 .fusion-machine figcaption p, .fusion-machine figcaption a { font-size: 13px; color: var(--muted); }
 .fusion-machine figcaption p { margin-top: 3px; }
 .fusion-machine figcaption a { flex-shrink: 0; text-decoration: underline; text-underline-offset: 3px; }
+.rhino-section { padding-block: clamp(40px, 5vw, 78px); border-top: 1px solid var(--line); }
+.rhino-intro { margin-bottom: clamp(22px, 3vw, 38px); }
+.rhino-intro p { margin-top: 12px; max-width: none; }
+.rhino-spread { display: grid; grid-template-columns: minmax(180px, .65fr) minmax(0, 2fr); gap: clamp(24px, 4vw, 62px); align-items: start; }
+.rhino-choices { display: grid; border-bottom: 1px solid var(--line); }
+.rhino-choices button { text-align: left; border-top: 1px solid var(--line); padding: 16px 8px 16px 0; }
+.rhino-choices button strong { display: block; font-size: 19px; }
+.rhino-choices button span { display: block; color: var(--muted); margin-top: 4px; font-size: 14px; line-height: 1.75; }
+.rhino-choices button[aria-pressed=true] { border-color: var(--ink); }
+.rhino-choices button[aria-pressed=true] strong { color: var(--signal); }
+.rhino-shot { display: grid; place-items: center; aspect-ratio: 1.8; border: 1px solid var(--line); border-radius: 8px; background: #eeefed; overflow: hidden; cursor: zoom-in; }
+.rhino-shot img { width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.rhino-spread figcaption { display: flex; justify-content: space-between; margin-top: 9px; font-size: 12px; color: var(--muted); }
+.rhino-spread figcaption a { text-decoration: underline; text-underline-offset: 3px; }
+@media(max-width: 760px) {
+  .rhino-spread { grid-template-columns: 1fr; gap: 16px; }
+  .rhino-choices { display: flex; flex-wrap: wrap; gap: 8px 16px; border: 0; }
+  .rhino-choices button { padding: 8px 0; }
+  .rhino-choices button strong { font-size: 15px; }
+  .rhino-choices button span { display: none; }
+  .rhino-shot { aspect-ratio: 1.35; }
+}
 .release-note { display: flex; align-items: baseline; gap: 18px; border-top: 1px solid var(--line); padding-block: 19px; font-size: 13px; }
 .release-note strong { white-space: nowrap; }
 .release-note p { color: var(--muted); line-height: 1.7; }

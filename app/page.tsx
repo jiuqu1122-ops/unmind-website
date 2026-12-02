@@ -2,6 +2,7 @@ import Link from "next/link";
 import { DownloadButton, SiteFooter, SiteHeader, releaseUrl, tutorialVideoUrl } from "./site-shared";
 import { WorkspacePreview } from "./workbench-preview";
 import { CanvasFusion } from "./canvas-fusion";
+import { RhinoShowcase } from "./rhino-showcase";
 
 const tools = [
   { href: "/features/materials/", name: "素材管理", note: "把图片、视频和网页参考收进项目。", icon: "library" },
@@ -22,6 +23,7 @@ export default function Home() {
       <WorkspacePreview />
     </section>
     <CanvasFusion />
+    <RhinoShowcase />
     <aside className="release-note wrap" aria-label="桌面版更新">
       <strong>10.0.11 更新</strong><p>工作区编译出的 Windows EXE 可以从对话中的文件卡打开、定位或另存。</p>
       <a href="https://github.com/jiuqu1122-ops/inspiration-drawer/releases/tag/v10.0.11">查看更新说明 ↗</a>
