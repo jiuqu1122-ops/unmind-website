@@ -4,11 +4,10 @@ const capture = "/workbench/canvas-fusion.png";
 const captureWidth = 2637;
 const captureHeight = 1890;
 
-// Pixel bounds of the two inputs and the lower-right portrait output in the desktop capture.
+// Pixel bounds of the two inputs in the desktop capture.
 const regions = {
   product: { x: 758, y: 1169, width: 316, height: 660, alt: "黑色鼠标，带中央滚轮和蓝色灯带" },
   reference: { x: 240, y: 706, width: 230, height: 336, alt: "银黑色有机骨架，边缘透出橙色高光" },
-  result: { x: 1918, y: 1252, width: 190, height: 340, alt: "竖版溶图结果，俯视鼠标的中央滚轮和银色镂空外壳，内层透出橙色光线" },
 };
 
 function CanvasDetail({ region }: { region: keyof typeof regions }) {
@@ -34,7 +33,12 @@ export function CanvasFusion() {
           <span aria-hidden="true" className="fusion-plus">+</span>
           <figure><div className="fusion-swatch"><CanvasDetail region="reference" /></div><figcaption>融合参考图</figcaption></figure>
         </div>
-        <figure className="fusion-result"><CanvasDetail region="result" /><figcaption>溶图结果</figcaption></figure>
+        <figure className="fusion-result">
+          <a href="/workbench/mouse-fusion-portrait.png" target="_blank" rel="noreferrer" aria-label="查看鼠标溶图结果原图（新窗口）">
+            <Image unoptimized src="/workbench/mouse-fusion-portrait.webp" width={768} height={1376} alt="鼠标俯视图，深灰色镂空外壳围住中央滚轮，两侧透出橙色灯光" />
+          </a>
+          <figcaption>溶图结果</figcaption>
+        </figure>
       </div>
       <figure className="fusion-machine">
         <a href={capture} target="_blank" rel="noreferrer" aria-label="查看画布实机原图（新窗口）">
