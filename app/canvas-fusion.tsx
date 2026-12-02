@@ -4,11 +4,11 @@ const capture = "/workbench/canvas-fusion.png";
 const captureWidth = 2637;
 const captureHeight = 1890;
 
-// Pixel bounds of the two inputs and the landscape output in the desktop capture.
+// Pixel bounds of the two inputs and the lower-right portrait output in the desktop capture.
 const regions = {
   product: { x: 758, y: 1169, width: 316, height: 660, alt: "黑色鼠标，带中央滚轮和蓝色灯带" },
   reference: { x: 240, y: 706, width: 230, height: 336, alt: "银黑色有机骨架，边缘透出橙色高光" },
-  result: { x: 1665, y: 403, width: 477, height: 240, alt: "溶图结果：银灰色鼠标保留按键和滚轮，镂空外壳露出橙红色内层" },
+  result: { x: 1918, y: 1252, width: 190, height: 340, alt: "竖版溶图结果，俯视鼠标的中央滚轮和银色镂空外壳，内层透出橙色光线" },
 };
 
 function CanvasDetail({ region }: { region: keyof typeof regions }) {

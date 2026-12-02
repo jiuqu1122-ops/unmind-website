@@ -78,6 +78,7 @@ h2 { font-size: clamp(32px, 3vw, 48px); line-height: 1.22; letter-spacing: -.055
 .fusion-swatch .fusion-detail { height: 92%; }
 .fusion-inputs figcaption, .fusion-result figcaption { margin-top: 6px; color: var(--muted); font-size: 13px; }
 .fusion-plus { margin-bottom: 23px; font-size: 23px; color: var(--muted); font-weight: 400; }
+.fusion-result { width: min(100%, 204px); margin-inline: auto; text-align: center; }
 .fusion-result .fusion-detail { width: 100%; border-radius: 6px; }
 .fusion-result figcaption { color: var(--ink); }
 .fusion-machine > a { display: block; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; cursor: zoom-in; }
