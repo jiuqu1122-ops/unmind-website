@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { DownloadButton, SiteFooter, SiteHeader, releaseUrl, tutorialVideoUrl } from "./site-shared";
+import { DownloadButton, SiteFooter, SiteHeader, releaseUrl, demoVideoUrl } from "./site-shared";
 import { WorkspacePreview } from "./workbench-preview";
 import { CanvasFusion } from "./canvas-fusion";
 import { RhinoShowcase } from "./rhino-showcase";
@@ -39,10 +39,10 @@ export default function Home() {
       <div className="tool-links">{tools.map(tool => <Link key={tool.href} href={tool.href}><i aria-hidden="true" className={`tool-icon icon-${tool.icon}`} /><div><h3>{tool.name}</h3><p>{tool.note}</p></div><b aria-hidden="true">↗</b></Link>)}</div>
     </div></section>
     <section className="tutorial-section wrap" id="tutorial" aria-labelledby="tutorial-title">
-      <div><p className="section-kicker">使用教程 · 04:42</p><h2 id="tutorial-title">看看画布怎么用</h2><p>跟着一次产品设计操作，从收集参考图，到连接生成节点。你也可以从灵感空间下载社区分享的工作流、预设和提示词。</p>
+      <div><p className="section-kicker">产品演示 · 01:10</p><h2 id="tutorial-title">从概念出图到三维建模</h2><p>在无限画布里融合风格、生成效果图，再从项目对话调用 Blender 和 Rhino 9 建模。</p>
         <Link className="text-link" href="/space/">浏览灵感空间 ↗</Link></div>
-      <video controls playsInline preload="none" poster="/workbench/canvas.webp" aria-label="素材与无限画布操作教程">
-        <source src={tutorialVideoUrl} type="video/mp4" /> <a href={tutorialVideoUrl}>打开教程视频</a>
+      <video controls playsInline preload="none" poster="/workbench/harness-demo-poster.webp" aria-label="灵感 Harness 产品演示">
+        <source src={demoVideoUrl} type="video/mp4" /> <a href={demoVideoUrl}>打开产品演示视频</a>
       </video>
     </section>
     <div className="privacy-detail wrap" id="privacy"><details><summary>项目文件存在哪里？聊天有哪些权限？</summary><p>素材库和画布项目保存在本机。使用云端模型时，本轮请求所需的文字、参考图或文件内容会发送给相应服务。桌面会话可选择「仅可查看」「工作区内修改」或「完全权限」，按任务决定可访问的范围。</p></details></div>

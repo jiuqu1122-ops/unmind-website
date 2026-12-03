@@ -18,8 +18,8 @@ export const mobileDownloadUrl =
 
 // Public, content-versioned COS object: no expiring signature or website proxy.
 // Keep the legacy redirect in nginx.conf in sync when replacing this video.
-export const tutorialVideoUrl =
-  "https://inspirationdrawer-1475663212.cos.ap-singapore.myqcloud.com/website/tutorials/be07f0efa479d062/inspiration-drawer-tutorial.mp4";
+export const demoVideoUrl =
+  "https://inspirationdrawer-1475663212.cos.ap-singapore.myqcloud.com/website/demos/0b84d61266c0ee7b/inspiration-harness-demo.mp4";
 
 export const releaseUrl = "https://github.com/jiuqu1122-ops/inspiration-drawer/releases/latest";
 
@@ -47,7 +47,7 @@ const nav = [
   { id: "rhino", href: "/#rhino", label: "犀牛插件" },
   { id: "tools", href: "/#tools", label: "桌面工具" },
   { id: "space", href: "/space/", label: "灵感空间" },
-  { id: "tutorial", href: "/#tutorial", label: "使用教程" },
+  { id: "tutorial", href: "/#tutorial", label: "产品演示" },
 ];
 
 export function SiteHeader({ active = "home" }: { active?: SiteSection }) {

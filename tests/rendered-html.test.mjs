@@ -42,9 +42,14 @@ test("renders the finished Inspiration Drawer landing page", async () => {
   assert.match(html, /微信联系/);
   assert.match(html, /contact-wechat-qr\.png/);
   assert.match(html, /id="tutorial"/);
-  assert.match(html, /<source src="https:\/\/inspirationdrawer-1475663212\.cos\.ap-singapore\.myqcloud\.com\/website\/tutorials\/[a-f0-9]+\/inspiration-drawer-tutorial\.mp4" type="video\/mp4"/);
+  assert.match(html, /<source src="https:\/\/inspirationdrawer-1475663212\.cos\.ap-singapore\.myqcloud\.com\/website\/demos\/[a-f0-9]{16}\/inspiration-harness-demo\.mp4" type="video\/mp4"/);
   assert.doesNotMatch(html, /(?:src|href)="\/inspiration-drawer-tutorial\.mp4"/);
-  assert.match(html, /04:42/);
+  assert.match(html, /产品演示 · 01:10/);
+  assert.match(html, /poster="\/workbench\/harness-demo-poster\.webp"/);
+  const nginx = await readFile(new URL("../nginx.conf", import.meta.url), "utf8");
+  const source = html.match(/<source src="([^"]+)" type="video\/mp4"/)?.[1];
+  assert.ok(source);
+  assert.ok(nginx.includes(`return 302 ${source};`));
   assert.match(html, /inspirationdrawer-1475663212\.cos\.ap-singapore\.myqcloud\.com\/downloads\/windows\/Inspiration-Harness-x64-setup\.exe/);
   assert.match(html, /inspirationdrawer-1475663212\.cos\.ap-singapore\.myqcloud\.com\/downloads\/macos\/preview\/Inspiration-Drawer-macOS-Preview\.zip/);
   assert.match(html, /api\.unmind\.art\/v1\/mobile\/apk/);
