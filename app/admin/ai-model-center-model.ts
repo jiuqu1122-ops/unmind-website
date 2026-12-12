@@ -804,11 +804,15 @@ export type AdminAiUsageModelBindings = {
   }>;
 };
 
+export const imageSizes = ["1K", "2K", "4K", "8K"] as const;
+export const imageResolutionKeys = imageSizes.map(size => size.toLowerCase());
+
 export type LayerTaskMode = "split" | "edit";
 export type LayerTaskRouteConfig = {
   enabled: boolean;
   endpoint: string;
   adapter: string;
+  imageSize?: typeof imageSizes[number];
   creditsPerRequest?: string;
   creditsPerOutputImage?: string;
   maxMegapixels: number;
@@ -971,7 +975,7 @@ const compactNumber = (value: number) => new Intl.NumberFormat("zh-CN", {
 const resolutionEntries = (value: unknown) => {
   const object = objectValue(value);
   if (!object) return [] as Array<[string, number]>;
-  const preferred = ["1k", "2k", "4k", "480p", "720p", "768p", "1080p", "2K", "4K"];
+  const preferred = [...imageResolutionKeys, "480p", "720p", "768p", "1080p", ...imageSizes];
   const entries = Object.entries(object).flatMap(([key, item]) => {
     const numeric = numberValue(item);
     return numeric === null ? [] : [[key, numeric] as [string, number]];
@@ -1120,7 +1124,7 @@ function representativePair(pricing: JsonObject | null, cost: JsonObject | null)
   const costResolutions = new Map(resolutionEntries(cost.currency === "USD"
     ? cost.amountPerImageByResolution
     : cost.cnyPerImageByResolution));
-  for (const resolution of ["2k", "1k", "4k", "768p", "1080p"]) {
+  for (const resolution of ["2k", "1k", "4k", "8k", "768p", "1080p"]) {
     const sellPoints = priceResolutions.get(resolution);
     const costCny = costResolutions.get(resolution);
     if (sellPoints !== undefined && costCny !== undefined) return { sellPoints, costCny };

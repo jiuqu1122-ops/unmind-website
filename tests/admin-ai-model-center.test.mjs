@@ -65,6 +65,14 @@ test("summarizes canonical image, chat, and video prices", () => {
   }), "15 点/条");
 });
 
+test("keeps configured 8K prices separate from lower resolutions", () => {
+  validateCapabilitiesDraft({ supportedResolutions: ["2k", "4k", "8k"], supportsLayerSplit: true });
+  validatePricingDraft({ billingType: "image_resolution", creditsPerImageByResolution: { "2k": "10", "4k": "20", "8k": "50" } });
+  assert.equal(priceSummary({ billingType: "image_resolution", creditsPerImageByResolution: { "8k": "50", "2k": "10", "4k": "20" } }), "2K 10 点 · 4K 20 点 · 8K 50 点");
+  assert.equal(marginPercent({ billingType: "image_resolution", creditsPerImageByResolution: { "8k": "50" } },
+    { currency: "CNY", cnyPerImageByResolution: { "8k": "0.25" } }), 50);
+});
+
 test("keeps route cost and sell price separate when calculating margin", () => {
   const price = {
     billingType: "image_resolution",
@@ -464,6 +472,8 @@ const require = createRequire(import.meta.url);
 let imageAdapterEditor;
 let videoAdapterEditor;
 let pricingEditor;
+let canvasLayerTaskCard;
+let imageControls;
 const loadImageAdapterEditor = async () => {
   if (imageAdapterEditor) return imageAdapterEditor;
   const source = await readFile(new URL("../app/admin/ai-model-center.tsx", import.meta.url), "utf8");
@@ -481,10 +491,12 @@ const loadImageAdapterEditor = async () => {
     if (id === "./admin.module.css") return {};
     return require(id);
   };
-  new Function("require", "exports", compiled)(componentRequire, exports);
+  new Function("require", "exports", compiled + "\nObject.assign(exports, { CanvasLayerTaskCard, CapabilitiesEditor, CostEditor, check8kActivation, normalizedPrice });")(componentRequire, exports);
+  imageControls = exports;
   imageAdapterEditor = exports.ImageAdapterEditor;
   videoAdapterEditor = exports.VideoAdapterEditor;
   pricingEditor = exports.PricingEditor;
+  canvasLayerTaskCard = exports.CanvasLayerTaskCard;
   assert.equal(typeof imageAdapterEditor, "function");
   return imageAdapterEditor;
 };
@@ -532,6 +544,56 @@ const editorFixture = async (overrides = {}, kind = "image") => {
     },
   };
 };
+
+test("renders 8K for model and channel capabilities, both cost currencies and pre-activation pricing", async () => {
+  await loadImageAdapterEditor();
+  const { CapabilitiesEditor, CostEditor, normalizedPrice, check8kActivation } = imageControls;
+  const render = (component, props) => renderToStaticMarkup(require("react").createElement(component, {
+    modality: "image", onChange() {}, ...props,
+  }));
+  const capabilities = { supportedResolutions: ["2k", "4k"] };
+  const enabled = { supportedResolutions: ["2k", "4k", "8k"] };
+  for (const compact of [false, true]) {
+    assert.match(render(CapabilitiesEditor, { compact, value: capabilities }), /type="checkbox"\/><span>8K</);
+    assert.match(render(CapabilitiesEditor, { compact, value: enabled }), /type="checkbox" checked=""\/><span>8K</);
+  }
+  for (const [currency, field] of [["USD", "amountPerImageByResolution"], ["CNY", "cnyPerImageByResolution"]]) {
+    const html = render(CostEditor, { value: { currency, [field]: { "8k": "0.75" } } });
+    assert.match(html, /<strong>8K<\/strong><div><input[^>]*value="0.75"/);
+  }
+  const current = { billingType: "image_resolution", creditsPerImageByResolution: { "2k": "10", "4k": "20" } };
+  const pendingPrice = { ...current, creditsPerImageByResolution: { ...current.creditsPerImageByResolution, "8k": "50" } };
+  const detail = { modality: "image", billingType: current.billingType, capabilities,
+    pricing: { currentVersion: { pricing: current }, pendingPrice } };
+  assert.match(render(pricingEditor, { detail, capabilities, value: current }), /<strong>8K<\/strong><div><input/);
+  assert.deepEqual(normalizedPrice(detail, capabilities, pendingPrice), pendingPrice);
+  assert.throws(() => check8kActivation(detail, enabled), /发布新价格/);
+  assert.doesNotThrow(() => check8kActivation(detail, capabilities));
+  assert.doesNotThrow(() => check8kActivation({ ...detail, billingType: "image_flat" }, enabled));
+  detail.pricing.currentVersion.pricing = pendingPrice;
+  assert.doesNotThrow(() => check8kActivation(detail, enabled));
+});
+
+test("renders the native Banana3 layer route with its fixed model endpoint and explicit 8K setting", async () => {
+  await loadImageAdapterEditor();
+  const createElement = require("react").createElement;
+  const config = { enabled: true, adapter: "gemini-native", imageSize: "8K", endpoint: "/stale-endpoint",
+    creditsPerRequest: "7", maxMegapixels: 200, maxLayers: 3 };
+  const html = renderToStaticMarkup(createElement(canvasLayerTaskCard, {
+    task: { id: "split", label: "图层拆分", hint: "输出底图与可移动的透明图层" },
+    settings: { items: { split: { modelKey: "nano-banana-3", currentRoute: null } }, models: [{
+      canonicalModelKey: "nano-banana-3", displayName: "Nano Banana 3", routes: [{
+        id: "banana-route", upstreamModelId: "gemini-nano-banana-3", enabled: true, upstreamAvailable: true,
+        channel: { kind: "NEW_API", status: "ACTIVE", name: "测试渠道" }, configs: { split: config },
+      }],
+    }] }, request: async () => ({}), onError() {}, onNotice() {}, refresh: async () => {},
+  }));
+  assert.match(html, /disabled=""[^>]*value="\/v1beta\/models\/gemini-nano-banana-3:generateContent"/);
+  assert.match(html, /value="8K" selected=""/);
+  assert.match(html, /max="512"/);
+  assert.match(html, /8K 需渠道开通/);
+  assert.doesNotMatch(html, /stale-endpoint/);
+});
 
 test("selecting Mikoto replaces stale Generic protocol fields while keeping route cost and capabilities", async () => {
   const editor = await editorFixture({

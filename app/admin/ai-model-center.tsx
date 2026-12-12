@@ -10,6 +10,8 @@ import {
   formatJson,
   humanModelStatus,
   imageRouteExecutionMode,
+  imageResolutionKeys,
+  imageSizes,
   imageAdapterConfigWithRequestParametersDraft,
   imageOperationPriceDraftFor,
   imageTaskOperations,
@@ -340,6 +342,20 @@ const withoutBlankValues = (value: unknown): unknown => {
   }));
 };
 
+const has8k = (capabilities?: JsonObject) =>
+  stringArray(capabilities?.supportedResolutions).some(item => item.toLowerCase() === "8k");
+
+function check8kActivation(detail: AdminAiModelDetail, capabilities: JsonObject) {
+  if (detail.modality !== "image" || detail.billingType !== "image_resolution"
+    || !has8k(capabilities) || has8k(detail.capabilities)) return;
+  const current = detail.pricing?.currentVersion?.pricing;
+  if (!current) return;
+  const price = objectValue(current.creditsPerImageByResolution)["8k"];
+  if (!textValue(price).trim()) {
+    throw new Error("请先在「用户售价」保留现有价格并补齐 8K 售价，保存为待发布并发布新价格，再勾选 8K 并保存能力。");
+  }
+}
+
 const normalizedPrice = (detail: AdminAiModelDetail, capabilities: JsonObject, pricing: JsonObject) => {
   const selectedBillingType = detail.modality === "video"
     ? String(pricing.billingType || detail.billingType)
@@ -627,7 +643,7 @@ function CapabilitiesEditor({ modality, value, onChange, compact = false }: {
       </div>
     );
   }
-  const imageResolutions = [{ value: "1k", label: "1K" }, { value: "2k", label: "2K" }, { value: "4k", label: "4K" }];
+  const imageResolutions = imageSizes.map(label => ({ value: label.toLowerCase(), label }));
   const durationMode = ["list", "range", "fixed"].includes(String(value.durationMode))
     ? String(value.durationMode)
     : "list";
@@ -645,7 +661,7 @@ function CapabilitiesEditor({ modality, value, onChange, compact = false }: {
           <label><strong>最大结果图片数</strong><input aria-label="最大结果图片数" type="number" min={1} max={16} value={Number(value.maxOutputImages || 1)} onChange={(event) => update("maxOutputImages", Number(event.target.value))} /></label>
           <label><strong>图片计费模式</strong><select aria-label="图片计费模式" value={String(value.billingMode || "")} onChange={(event) => update("billingMode", event.target.value || undefined)}><option value="">沿用价格计费方式</option><option value="per_request">每次请求</option><option value="per_image">每张图片</option></select></label>
         </div>
-        <ToggleChoices label="支持分辨率" values={imageResolutions} selected={stringArray(value.supportedResolutions)} onChange={(next) => update("supportedResolutions", next)} />
+        <ToggleChoices label="支持分辨率" values={imageResolutions} selected={stringArray(value.supportedResolutions).map(item => item.toLowerCase())} onChange={(next) => update("supportedResolutions", next)} />
         <ToggleChoices label="支持比例" values={["1:1", "3:4", "4:3", "9:16", "16:9"].map((item) => ({ value: item, label: item }))} selected={stringArray(value.supportedAspectRatios)} onChange={(next) => update("supportedAspectRatios", next)} />
       </> : <>
         <EditableCapabilityChoices label="支持分辨率" presets={["480p", "540p", "576p", "720p", "768p", "1080p", "1440p", "2k", "4k"]} selected={stringArray(value.supportedResolutions)} kind="resolution" onChange={(next) => update("supportedResolutions", next)} />
@@ -804,12 +820,13 @@ export function PricingEditor({ detail, capabilities, value, onChange }: {
     }
     const supported = stringArray(capabilities.supportedResolutions).map((item) => item.toLowerCase());
     const effectiveSupported = supported.length ? supported : Object.keys(prices).length ? Object.keys(prices) : ["2k", "4k"];
-    const resolutions = Array.from(new Set(["1k", "2k", "4k", ...effectiveSupported, ...Object.keys(prices)]));
+    const resolutions = Array.from(new Set([...imageResolutionKeys, ...effectiveSupported, ...Object.keys(prices)]));
     return (
       <div className={styles.priceForm}>
+        {!has8k(detail.capabilities) && <small>可提前填写并发布 8K 售价。仅在「模型能力」勾选并保存 8K 后才会开放该分辨率。</small>}
         <div className={styles.priceFieldGrid}>
           {stringArray(capabilities.supportedQualities).flatMap(quality => effectiveSupported.map(resolution => <NumericInput key={`${resolution}:${quality}`} label={`${resolution.toUpperCase()} + ${quality}`} unit="积分" value={getPath(value, ["creditsPerImageByResolutionQuality", resolution, quality])} onChange={next => set(["creditsPerImageByResolutionQuality", resolution, quality], next)} />))}
-          {resolutions.map((resolution) => <NumericInput key={resolution} label={resolution.toUpperCase()} unit="积分 / 张" value={prices[resolution]} disabled={!effectiveSupported.includes(resolution)} onChange={(next) => set(["creditsPerImageByResolution", resolution], next)} />)}
+          {resolutions.map((resolution) => <NumericInput key={resolution} label={resolution.toUpperCase()} unit="积分 / 张" value={prices[resolution]} disabled={resolution !== "8k" && !effectiveSupported.includes(resolution)} onChange={(next) => set(["creditsPerImageByResolution", resolution], next)} />)}
         </div>
       </div>
     );
@@ -899,11 +916,10 @@ function CostEditor({ modality, value, onChange, capabilities = {} }: {
     const unit = currency === "USD" ? "$ / 张" : "¥ / 张";
     return <div className={styles.costForm}>
       <label><strong>成本币种</strong><select value={currency} onChange={(event) => onChange({ ...value, currency: event.target.value })}><option value="CNY">CNY</option><option value="USD">USD</option></select></label>
-      <div className={styles.priceFieldGrid}>{["1k", "2k", "4k"].map((item) => <NumericInput key={item} label={item.toUpperCase()} unit={unit} value={prices[item]} onChange={(next) => set([mapKey, item], next)} />)}</div>
+      <div className={styles.priceFieldGrid}>{imageResolutionKeys.map((item) => <NumericInput key={item} label={item.toUpperCase()} unit={unit} value={prices[item]} onChange={(next) => set([mapKey, item], next)} />)}</div>
       <div className={styles.priceFieldGrid}>{stringArray(capabilities.supportedQualities).flatMap(quality => stringArray(capabilities.supportedResolutions).map(resolution => <NumericInput key={`${resolution}:${quality}`} label={`${resolution.toUpperCase()} + ${quality}`} unit={unit} value={getPath(value, [`${mapKey}Quality`, resolution.toLowerCase(), quality])} onChange={next => set([`${mapKey}Quality`, resolution.toLowerCase(), quality], next)} />))}</div>
       {currency === "USD" && <div className={styles.protocolNotice}>USD 成本按原币种保存；系统不会按猜测汇率改写历史人民币成本。</div>}
     </div>;
-    return <div className={styles.costForm}><div className={styles.priceFieldGrid}>{["1k", "2k", "4k"].map((item) => <NumericInput key={item} label={item.toUpperCase()} unit="元 / 张" value={prices[item]} onChange={(next) => set(["cnyPerImageByResolution", item], next)} />)}</div></div>;
   }
   const billingType = resolveVideoCostBillingType(value);
   const normalized = videoCostDraftForBillingType(value, billingType);
@@ -1121,7 +1137,7 @@ export function ImageAdapterEditor({ routeId, upstreamModel, canonicalModelKey, 
         {(value.adapterKey === "GENERIC_OPENAI_IMAGE" || value.adapterKey === "SEEDREAM_IMAGES_API") && supportsReferenceImages && !referenceSerializer && <div className={styles.inlineProtocolWarning}>该 Route 支持参考图，但尚未确认参考图序列化字段。</div>}
         {seedreamReferences && <div className={styles.protocolNotice}>Seedream 参考图由服务端读取并校验后按此设置发送。公开地址在本服务器可访问，不代表上游安全策略允许；选择 Data URL 前需确认渠道支持。失败后不会自动切换格式重新生成。</div>}
         {value.adapterKey === "GENERIC_OPENAI_IMAGE" && <div className={styles.protocolNotice}>“参考图请求数量”和“参考图返回格式”仅在请求含参考图时生效；固定请求参数会同时用于文生图和参考图请求。Data URL 仅在渠道文档确认支持时启用；未设置时保留现有传输方式。配置 n=1 时客户端需选择 1 组，不会自动改写请求数量。</div>}
-        {config.resolutionValueMode === "exact" && <details><summary>配置 exact dimension mapping</summary><p>只会发送这里明确填写的像素值；未配置的分辨率与比例组合会停止请求，不会猜测尺寸。</p><div className={styles.formGrid}>{["1K", "2K", "4K"].flatMap((resolution) => ["1:1", "16:9", "9:16", "3:2", "2:3", "4:3", "3:4"].map((aspectRatio) => <label key={`${resolution}:${aspectRatio}`}><strong>{resolution} · {aspectRatio}</strong><input aria-label={`${resolution} ${aspectRatio} exact dimension`} placeholder="例如 1672x941" value={String(objectValue(objectValue(config.exactDimensions)[resolution])[aspectRatio] ?? "")} onChange={(event) => setExactDimension(resolution, aspectRatio, event.target.value)} /></label>))}</div></details>}
+        {config.resolutionValueMode === "exact" && <details><summary>配置 exact dimension mapping</summary><p>只会发送这里明确填写的像素值；未配置的分辨率与比例组合会停止请求，不会猜测尺寸。</p><div className={styles.formGrid}>{imageSizes.flatMap((resolution) => ["1:1", "16:9", "9:16", "3:2", "2:3", "4:3", "3:4"].map((aspectRatio) => <label key={`${resolution}:${aspectRatio}`}><strong>{resolution} · {aspectRatio}</strong><input aria-label={`${resolution} ${aspectRatio} exact dimension`} placeholder="例如 1672x941" value={String(objectValue(objectValue(config.exactDimensions)[resolution])[aspectRatio] ?? "")} onChange={(event) => setExactDimension(resolution, aspectRatio, event.target.value)} /></label>))}</div></details>}
         <details className={styles.adapterAdvanced}><summary>协议高级 JSON（只读）</summary><pre>{formatJson(config)}</pre></details>
       </>)}
       {executionMode === "TASK" && <details className={styles.adapterAdvanced}><summary>执行配置 JSON（只读）</summary><pre>{formatJson(executionConfig)}</pre></details>}
@@ -1272,7 +1288,9 @@ function CanvasLayerTaskCard({ task, settings, request, onError, onNotice, refre
   const perImage = mode === "split" && config.creditsPerOutputImage !== undefined;
   const adapter = textValue(config.adapter) || (route?.channel?.kind === "VOLCENGINE_ARK" ? "volcengine-ark" : "canvas-json");
   const ark = adapter === "volcengine-ark";
-  const endpoint = config.endpoint === undefined && ark ? "/images/generations" : textValue(config.endpoint);
+  const gemini = adapter === "gemini-native";
+  const endpoint = gemini ? `/v1beta/models/${encodeURIComponent(route?.upstreamModelId ?? "")}:generateContent`
+    : config.endpoint === undefined && ark ? "/images/generations" : textValue(config.endpoint);
   const maxMegapixels = config.maxMegapixels ?? (ark && mode === "split" ? 64 : 16);
   const maxLayers = config.maxLayers ?? (ark ? 32 : 24);
   const change = <K extends keyof LayerTaskRouteConfig>(key: K, value: LayerTaskRouteConfig[K]) => {
@@ -1288,6 +1306,7 @@ function CanvasLayerTaskCard({ task, settings, request, onError, onNotice, refre
       }
       const payload = {
         enabled: config.enabled === true, endpoint, adapter,
+        ...(gemini ? { imageSize: config.imageSize ?? "2K" } : {}),
         ...(perImage ? { creditsPerOutputImage: unit }
           : { creditsPerRequest: textValue(config.creditsPerRequest) }),
         maxMegapixels, maxLayers: mode === "split" ? maxLayers : 1,
@@ -1333,12 +1352,16 @@ function CanvasLayerTaskCard({ task, settings, request, onError, onNotice, refre
     {!settings.models.length && <p className={styles.inlineWarning}>请先发布并启用一个已配置渠道路由的图片模型。</p>}
     {route && <fieldset className={styles.layerTaskFields} disabled={saving}>
       <div className={styles.formGrid}>
-        <label><strong>请求路径</strong><input value={endpoint} placeholder="/path/to/operation" onChange={event => change("endpoint", event.target.value)} /></label>
+        <label><strong>请求路径</strong><input value={endpoint} disabled={gemini} placeholder="/path/to/operation" onChange={event => change("endpoint", event.target.value)} /></label>
         <label><strong>适配器</strong><select value={adapter} onChange={event => change("adapter", event.target.value)}>
           <option value="canvas-json">画布 JSON · 归一化选区</option><option value="pixel-json">像素 JSON · 像素选区</option>
           <option value="volcengine-ark">火山方舟 · Seedream</option>
+          <option value="gemini-native">Gemini Native · Banana3</option>
           {mode === "edit" && <option value="images-api-edit">Images API · 提示词引导</option>}
         </select></label>
+        {gemini && <label><strong>输出清晰度</strong><select value={config.imageSize ?? "2K"} onChange={event => change("imageSize", event.target.value as LayerTaskRouteConfig["imageSize"])}>
+          {imageSizes.map(value => <option key={value} value={value}>{value}</option>)}
+        </select><small>8K 需渠道开通。拆分时底图与全部图层合计计算像素。{config.imageSize === "8K" && " 单张 8192 × 4608 约占 38 百万像素，请核对下方上限。"}</small></label>}
         {mode === "split" && <label><strong>计费方式</strong><select value={perImage ? "image" : "request"}
           onChange={event => change("creditsPerOutputImage", event.target.value === "image" ? (saved?.creditsPerOutputImage ?? "20") : undefined)}>
           <option value="request">按次</option><option value="image">按交付层数（含底图）</option>
@@ -1349,7 +1372,7 @@ function CanvasLayerTaskCard({ task, settings, request, onError, onNotice, refre
                 onChange={event => change("creditsPerOutputImage", event.target.value)} /><small>积分 / 层</small>
             </div></label>
           : <NumericInput label="每次运行积分" unit="积分 / 次" value={config.creditsPerRequest} onChange={value => change("creditsPerRequest", value)} />}
-        <label><strong>输出总像素上限（百万）</strong><input type="number" min={1} max={64} value={maxMegapixels || ""} onChange={event => change("maxMegapixels", Number(event.target.value))} /></label>
+        <label><strong>输出总像素上限（百万）</strong><input type="number" min={1} max={gemini ? 512 : 64} value={maxMegapixels || ""} onChange={event => change("maxMegapixels", Number(event.target.value))} /></label>
         {mode === "split" && <label><strong>图层上限（不含底图）</strong><input type="number" min={1} max={64} value={maxLayers || ""} onChange={event => change("maxLayers", Number(event.target.value))} /></label>}
         <SwitchField label="为此任务启用该渠道" hint="保存后优先使用所选模型及渠道" checked={config.enabled === true} onChange={next => change("enabled", next)} />
       </div>
@@ -1562,6 +1585,7 @@ export function AiModelCenter({ request, providers, onError, onNotice }: Props) 
     }
     try {
       validateCapabilitiesDraft(capabilities);
+      check8kActivation(detail, capabilities);
     } catch (reason) {
       onError(reasonMessage(reason, "模型能力格式错误"));
       return false;
