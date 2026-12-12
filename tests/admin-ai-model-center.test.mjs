@@ -491,7 +491,7 @@ const loadImageAdapterEditor = async () => {
     if (id === "./admin.module.css") return {};
     return require(id);
   };
-  new Function("require", "exports", compiled + "\nObject.assign(exports, { CanvasLayerTaskCard, CapabilitiesEditor, CostEditor, check8kActivation, normalizedPrice });")(componentRequire, exports);
+  new Function("require", "exports", compiled + "\nObject.assign(exports, { CanvasLayerTaskCard, CapabilitiesEditor, CostEditor, check8kActivation, normalizedPrice, routeCostForSave });")(componentRequire, exports);
   imageControls = exports;
   imageAdapterEditor = exports.ImageAdapterEditor;
   videoAdapterEditor = exports.VideoAdapterEditor;
@@ -500,6 +500,46 @@ const loadImageAdapterEditor = async () => {
   assert.equal(typeof imageAdapterEditor, "function");
   return imageAdapterEditor;
 };
+
+test("editing reasoning does not replace an inherited or synced chat cost", async () => {
+  await loadImageAdapterEditor();
+  const { routeCostForSave } = imageControls;
+  const inherited = { currency: "CNY" };
+  const synced = { currency: "USD", amountPerMillionInputTokens: "0.5" };
+  for (const initial of [inherited, synced]) {
+    const patch = { capabilitiesOverride: { supportedReasoningEfforts: ["high"] },
+      costProfile: routeCostForSave("chat", { ...initial }, initial) };
+    assert.deepEqual(JSON.parse(JSON.stringify(patch)), { capabilitiesOverride: patch.capabilitiesOverride });
+  }
+  assert.deepEqual(routeCostForSave("chat", synced, inherited), synced);
+  assert.deepEqual(routeCostForSave("image", inherited, inherited), inherited);
+});
+
+test("explicit reasoning levels preserve none, remove revoked defaults and appear only in chat settings", async () => {
+  const { reasoningDraft, reasoningEfforts } = modelCenterModel;
+  assert.deepEqual(reasoningEfforts, ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"]);
+  const draft = reasoningDraft({ supportsVision: true }, ["ultra", "none"], "none");
+  assert.deepEqual(draft, { supportsVision: true, supportedReasoningEfforts: ["none", "ultra"], defaultReasoningEffort: "none" });
+  assert.equal(reasoningDraft(draft, ["ultra"]).defaultReasoningEffort, undefined);
+  assert.equal(reasoningDraft(draft, ["none"], "").defaultReasoningEffort, undefined);
+  assert.deepEqual(reasoningDraft(draft, []), { supportsVision: true, supportedReasoningEfforts: [] });
+  assert.deepEqual(modelCenterModel.withoutChatOverrides({ ...draft, chatProtocol: "responses" }), { supportsVision: true });
+  assert.throws(() => validateCapabilitiesDraft({ ...draft, defaultReasoningEffort: "high" }), /默认推理强度/);
+  assert.throws(() => validateCapabilitiesDraft({ supportedReasoningEfforts: ["unknown"] }), /推理强度/);
+  await loadImageAdapterEditor();
+  const html = (modality, value) => renderToStaticMarkup(imageControls.CapabilitiesEditor({ modality, value, onChange() {} }));
+  assert.ok(html("chat", draft).includes("默认等级"));
+  assert.ok(html("chat", draft).includes("自动"));
+  assert.equal((html("chat", draft).match(/<option/g) ?? []).length, 5);
+  assert.match(html("chat", { chatProtocol: "responses" }), /<option value="responses" selected/);
+  const routeHtml = renderToStaticMarkup(imageControls.CapabilitiesEditor({ modality: "chat", value: draft, route: true, onChange() {} }));
+  assert.match(routeHtml, /继承模型设置/);
+  assert.match(routeHtml, /恢复继承模型推理强度/);
+  assert.doesNotMatch(routeHtml, /默认等级/);
+  assert.throws(() => validateCapabilitiesDraft({ chatProtocol: "unknown" }), /聊天接口/);
+  assert.match(html("chat", {}), /<select disabled/);
+  assert.doesNotMatch(html("image", {}), /推理强度/);
+});
 
 const editorFixture = async (overrides = {}, kind = "image") => {
   const ImageEditor = await loadImageAdapterEditor();

@@ -28,6 +28,9 @@ import {
   normalizeCapabilityOptions,
   priceDiffRows,
   priceSummary,
+  reasoningDraft,
+  reasoningEfforts,
+  withoutChatOverrides,
   validateAdapterConfigDraft,
   validateCapabilitiesDraft,
   validateCostProfileDraft,
@@ -331,6 +334,12 @@ const getPath = (source: JsonObject, path: string[]) => {
   return cursor;
 };
 
+// Sending an unchanged cost marks an automatically priced route as manually priced.
+function routeCostForSave(modality: AiModelModality | undefined, draft: JsonObject, initial?: JsonObject) {
+  if (modality === "chat" && JSON.stringify(draft) === JSON.stringify(initial)) return undefined;
+  return withoutBlankValues(draft) as JsonObject;
+}
+
 const withoutBlankValues = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(withoutBlankValues);
   if (!value || typeof value !== "object") return typeof value === "string" ? value.trim() : value;
@@ -478,7 +487,7 @@ const createDraftFor = (discovery: AiUpstreamDiscovery): CreateDraft => {
     modality,
     billingType: modality ? billingTypesByModality[modality][0]! : "",
     capabilities: Object.keys(discovery.capabilities ?? {}).length
-      ? cloneObject(discovery.capabilities)
+      ? withoutChatOverrides(cloneObject(discovery.capabilities))
       : modality ? defaultCapabilities(modality) : {},
     visible: false,
     enabled: false,
@@ -602,11 +611,12 @@ function SwitchField({ label, hint, checked, onChange }: {
   );
 }
 
-function CapabilitiesEditor({ modality, value, onChange, compact = false }: {
+function CapabilitiesEditor({ modality, value, onChange, compact = false, route = false }: {
   modality: AiModelModality;
   value: JsonObject;
   onChange: (next: JsonObject) => void;
   compact?: boolean;
+  route?: boolean;
 }) {
   const update = (key: string, next: unknown) => onChange({ ...value, [key]: next });
   const updateReferenceSupport = (
@@ -621,6 +631,7 @@ function CapabilitiesEditor({ modality, value, onChange, compact = false }: {
   });
   if (modality === "audio") return <div className={styles.protocolNotice}>输出音频资产，每次请求计费一次。失败或超时不会自动重发。</div>;
   if (modality === "chat") {
+    const selectedEfforts = reasoningEfforts.filter(item => stringArray(value.supportedReasoningEfforts).includes(item));
     const tiers = Array.isArray(value.contextTiers) ? value.contextTiers.map(objectValue) : [];
     const standard = tiers[0] ?? {};
     const extended = tiers[1] ?? {};
@@ -640,6 +651,47 @@ function CapabilitiesEditor({ modality, value, onChange, compact = false }: {
           {Object.hasOwn(value, "supportsCaching") && <SwitchField label="支持缓存" hint="展示真实服务端能力" checked={Boolean(value.supportsCaching)} onChange={(next) => update("supportsCaching", next)} />}
           {Object.hasOwn(value, "supportsTools") && <SwitchField label="支持工具" hint="允许模型调用工具" checked={Boolean(value.supportsTools)} onChange={(next) => update("supportsTools", next)} />}
         </div>
+        <div className={styles.formGrid}>
+          <label><strong>聊天接口</strong>
+            <select value={String(value.chatProtocol ?? (route ? "" : "chat_completions"))}
+              onChange={event => {
+                const next = { ...value };
+                if (event.target.value) next.chatProtocol = event.target.value;
+                else delete next.chatProtocol;
+                onChange(next);
+              }}>
+              {route && <option value="">继承模型设置</option>}
+              <option value="chat_completions">Chat Completions · /v1/chat/completions</option>
+              <option value="responses">Responses · /v1/responses</option>
+            </select>
+            <small>按渠道实际支持的协议选择。渠道设置优先。</small>
+          </label>
+        </div>
+        <ToggleChoices label={route ? "渠道支持的推理强度" : "推理强度"}
+          values={reasoningEfforts.map(item => ({ value: item, label: item }))}
+          selected={selectedEfforts}
+          onChange={items => onChange(reasoningDraft(value, items, route ? "" : value.defaultReasoningEffort))} />
+        {route && value.supportedReasoningEfforts !== undefined && (
+          <button type="button" className={styles.ghost} onClick={() => {
+            const next = { ...value };
+            delete next.supportedReasoningEfforts;
+            delete next.defaultReasoningEffort;
+            onChange(next);
+          }}>恢复继承模型推理强度</button>
+        )}
+        {!route && <div className={styles.formGrid}>
+          <label><strong>默认等级</strong>
+            <select disabled={!selectedEfforts.length} value={String(value.defaultReasoningEffort ?? "")}
+              onChange={event => onChange(reasoningDraft(value, selectedEfforts, event.target.value))}>
+              <option value="">自动</option>
+              {selectedEfforts.map(item => <option key={item} value={item}>{item}</option>)}
+            </select>
+            <small>自动沿用上游默认值。none 会明确发送给上游。</small>
+          </label>
+        </div>}
+        <div className={styles.protocolNotice}>{route
+          ? value.supportedReasoningEfforts === undefined ? "当前继承模型的推理强度。勾选后仅保留渠道支持的档位。" : "客户端只显示模型和所有可用渠道共同支持的档位。清空本渠道选项将关闭选择。"
+          : "只勾选上游实际支持的档位。未勾选时客户端隐藏选择器。Chat Completions 发送 reasoning_effort，Responses 发送 reasoning.effort。高档位可能增加耗时和积分用量。"}</div>
       </div>
     );
   }
@@ -1641,7 +1693,7 @@ export function AiModelCenter({ request, providers, onError, onNotice }: Props) 
       onError("渠道优先级必须是非负整数");
       return false;
     }
-    const costProfile = withoutBlankValues(draft.costProfile) as JsonObject;
+    const costProfile = routeCostForSave(detail?.modality, draft.costProfile, baseline?.routes[route.id]?.costProfile);
     const capabilitiesOverride = draft.capabilitiesOverride === null
       ? null
       : withoutBlankValues(draft.capabilitiesOverride) as JsonObject;
@@ -1670,7 +1722,7 @@ export function AiModelCenter({ request, providers, onError, onNotice }: Props) 
       if (adapterConfig && preparedAdapterConfig?.requestParameters !== undefined) {
         adapterConfig.requestParameters = preparedAdapterConfig.requestParameters;
       }
-      validateCostProfileDraft(costProfile);
+      if (costProfile) validateCostProfileDraft(costProfile);
       if (capabilitiesOverride) validateCapabilitiesDraft(capabilitiesOverride);
       if (adapterConfig) validateAdapterConfigDraft(adapterConfig, draft.adapterKey);
       if (detail?.modality === "image") {
@@ -2217,7 +2269,7 @@ export function AiModelCenter({ request, providers, onError, onNotice }: Props) 
                               ...routeDraft,
                               capabilitiesOverride: event.target.checked
                                 ? null
-                                : cloneObject(route.capabilitiesOverride ?? detail.capabilities),
+                                : cloneObject(route.capabilitiesOverride ?? withoutChatOverrides(detail.capabilities)),
                             },
                           }))}
                         />
@@ -2226,6 +2278,7 @@ export function AiModelCenter({ request, providers, onError, onNotice }: Props) 
                       {routeDraft.capabilitiesOverride !== null && (
                         <CapabilitiesEditor
                           modality={detail.modality}
+                          route
                           value={routeDraft.capabilitiesOverride}
                           onChange={(capabilitiesOverride) => setRouteDrafts((current) => ({
                             ...current,

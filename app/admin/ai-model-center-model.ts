@@ -267,7 +267,32 @@ const optionalPositiveDuration = (value: unknown, label: string) => (
     : validatedNumber(value, label, { integer: true, min: 1, max: 600 })
 );
 
+export const reasoningEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
+
+// Editing unrelated channel capabilities must not freeze a copy of the model's current settings.
+export function withoutChatOverrides(current: JsonObject) {
+  const next = { ...current };
+  delete next.chatProtocol;
+  delete next.supportedReasoningEfforts;
+  delete next.defaultReasoningEffort;
+  return next;
+}
+
+export function reasoningDraft(current: JsonObject, selected: string[], preferred = current.defaultReasoningEffort) {
+  const supported = reasoningEfforts.filter(option => selected.includes(option));
+  const next: JsonObject = { ...current, supportedReasoningEfforts: supported };
+  if (typeof preferred === "string" && supported.includes(preferred)) next.defaultReasoningEffort = preferred;
+  else delete next.defaultReasoningEffort;
+  return next;
+}
+
 export function validateCapabilitiesDraft(capabilities: JsonObject) {
+  if (capabilities.chatProtocol !== undefined && capabilities.chatProtocol !== "chat_completions" && capabilities.chatProtocol !== "responses") throw new Error("聊天接口协议无效");
+  const efforts = capabilities.supportedReasoningEfforts;
+  if (efforts !== undefined && (!Array.isArray(efforts) || efforts.length > reasoningEfforts.length
+    || efforts.some(option => !reasoningEfforts.includes(option)))) throw new Error("推理强度列表包含无效档位");
+  if (capabilities.defaultReasoningEffort !== undefined && (!Array.isArray(efforts)
+    || !efforts.includes(capabilities.defaultReasoningEffort))) throw new Error("默认推理强度必须是已勾选的档位");
   if (capabilities.supportedQualities !== undefined && (!Array.isArray(capabilities.supportedQualities) || capabilities.supportedQualities.some(item => typeof item !== "string" || !/^[a-zA-Z0-9_-]{1,32}$/.test(item)))) throw new Error("质量档位无效");
   if (capabilities.qualityParameter !== undefined && (typeof capabilities.qualityParameter !== "string" || !/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(capabilities.qualityParameter) || ["model", "prompt", "n", "size", "images", "image", "__proto__", "constructor", "prototype"].includes(capabilities.qualityParameter))) throw new Error("质量参数名无效");
   if (capabilities.outputMode !== undefined && !["single_asset", "multiple_assets"].includes(String(capabilities.outputMode))) throw new Error("结果模式无效");
