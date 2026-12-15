@@ -21,8 +21,6 @@ export const mobileDownloadUrl =
 export const demoVideoUrl =
   "https://inspirationdrawer-1475663212.cos.ap-singapore.myqcloud.com/website/demos/0b84d61266c0ee7b/inspiration-harness-demo.mp4";
 
-export const releaseUrl = "https://github.com/jiuqu1122-ops/inspiration-drawer/releases/latest";
-
 export function LogoMark({ small = false }: { small?: boolean }) {
   return <span className={small ? "logo-mark small" : "logo-mark"} aria-hidden="true" />;
 }
@@ -64,7 +62,7 @@ export function SiteFooter() {
   return <footer className="site-footer" id="contact">
     <div className="footer-inner">
       <div><Link className="brand" href="/"><LogoMark /><strong>灵感<span>harness</span></strong></Link><p>设计师的一站式harness</p></div>
-      <div className="footer-links"><Link href="/space/">灵感空间</Link><a href={releaseUrl}>版本记录</a><Link href="/admin/">管理入口</Link></div>
+      <div className="footer-links"><Link href="/space/">灵感空间</Link><Link href="/admin/">管理入口</Link></div>
       <a className="contact-link" href="/contact-wechat-qr.png" target="_blank" rel="noreferrer">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img width="58" height="58" src="/contact-wechat-qr.png" loading="lazy" alt="微信联系二维码" />

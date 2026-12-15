@@ -269,12 +269,41 @@ const optionalPositiveDuration = (value: unknown, label: string) => (
 
 export const reasoningEfforts = ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"];
 
+export const capacityFields = [
+  { key: "contextWindowTokens", label: "模型上下文容量", min: 2 },
+  { key: "maxOutputTokens", label: "最大输出 Token", min: 1 },
+] as const;
+export const maxCapacityTokens = 1_000_000_000;
+type CapacityKey = typeof capacityFields[number]["key"];
+
+export function capacityValue(current: JsonObject, key: CapacityKey) {
+  const value = current[key];
+  if (key === "maxOutputTokens") return String(value ?? "");
+  // Wallet reads the smaller valid window when both keys exist on a legacy model.
+  const windows = [value, current.maxContextTokens].filter((item): item is number =>
+    typeof item === "number" && Number.isSafeInteger(item) && item > 0 && item <= maxCapacityTokens);
+  return String(windows.length ? Math.min(...windows) : value ?? current.maxContextTokens ?? "");
+}
+
+export function capacityDraft(current: JsonObject, key: CapacityKey, input: string) {
+  const next = { ...current };
+  if (key === "contextWindowTokens") delete next.maxContextTokens;
+  if (input === "") delete next[key];
+  else next[key] = Number(input);
+  return next;
+}
+
 // Editing unrelated channel capabilities must not freeze a copy of the model's current settings.
-export function withoutChatOverrides(current: JsonObject) {
+export function withoutChatOverrides(current: JsonObject, source: "model" | "discovery" = "model") {
   const next = { ...current };
   delete next.chatProtocol;
   delete next.supportedReasoningEfforts;
   delete next.defaultReasoningEffort;
+  if (source === "model") {
+    delete next.contextWindowTokens;
+    delete next.maxContextTokens;
+    delete next.maxOutputTokens;
+  }
   return next;
 }
 
@@ -287,6 +316,12 @@ export function reasoningDraft(current: JsonObject, selected: string[], preferre
 }
 
 export function validateCapabilitiesDraft(capabilities: JsonObject) {
+  for (const { key, label, min } of capacityFields) {
+    const value = capabilities[key];
+    if (value === undefined) continue;
+    if (typeof value !== "number") throw new Error(`${label}必须是数字`);
+    validatedNumber(value, label, { integer: true, min, max: maxCapacityTokens });
+  }
   if (capabilities.chatProtocol !== undefined && capabilities.chatProtocol !== "chat_completions" && capabilities.chatProtocol !== "responses") throw new Error("聊天接口协议无效");
   const efforts = capabilities.supportedReasoningEfforts;
   if (efforts !== undefined && (!Array.isArray(efforts) || efforts.length > reasoningEfforts.length

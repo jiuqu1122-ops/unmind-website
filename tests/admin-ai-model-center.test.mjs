@@ -541,6 +541,78 @@ test("explicit reasoning levels preserve none, remove revoked defaults and appea
   assert.doesNotMatch(html("image", {}), /推理强度/);
 });
 
+function labeledControls(element) {
+  const found = new Map();
+  const visit = (node) => {
+    if (Array.isArray(node)) return node.forEach(visit);
+    if (!node || typeof node !== "object" || !node.props) return;
+    if (node.props["aria-label"]) found.set(node.props["aria-label"], node);
+    visit(node.props.children);
+  };
+  visit(element);
+  return found;
+}
+
+test("chat capacity edits use numeric catalog fields without changing pricing or reasoning", async () => {
+  await loadImageAdapterEditor();
+  const original = {
+    contextTiers: [{ maxInputTokens: 272000 }, { minInputTokens: 272001 }],
+    supportedReasoningEfforts: ["high"], chatProtocol: "responses", supportsVision: true,
+  };
+  let value = original;
+  const form = (modality = "chat") => imageControls.CapabilitiesEditor({ modality, value, onChange(next) { value = next; } });
+  const field = label => labeledControls(form()).get(label).props;
+  assert.equal(field("模型上下文容量").value, "");
+  assert.equal(field("最大输出 Token").value, "");
+  assert.match(renderToStaticMarkup(form()), /计费分档/);
+  field("模型上下文容量").onChange({ target: { value: "1000000" } });
+  field("最大输出 Token").onChange({ target: { value: "32768" } });
+  validateCapabilitiesDraft(value);
+  assert.deepEqual(JSON.parse(JSON.stringify(value)), { ...original, contextWindowTokens: 1000000, maxOutputTokens: 32768 });
+  assert.equal(field("模型上下文容量").value, "1000000");
+  assert.equal(field("最大输出 Token").value, "32768");
+  field("模型上下文容量").onChange({ target: { value: "" } });
+  field("最大输出 Token").onChange({ target: { value: "" } });
+  assert.deepEqual(value, original);
+  for (const modality of ["image", "video", "audio"]) {
+    assert.doesNotMatch(renderToStaticMarkup(form(modality)), /模型上下文容量|最大输出 Token/);
+  }
+});
+
+test("route limits inherit individually and editing a legacy limit removes the stale alias", async () => {
+  await loadImageAdapterEditor();
+  const inherited = { contextWindowTokens: 512000, maxContextTokens: 256000, maxOutputTokens: 8192, supportsVision: true };
+  const base = modelCenterModel.withoutChatOverrides(inherited);
+  assert.deepEqual(base, { supportsVision: true });
+  assert.deepEqual(modelCenterModel.withoutChatOverrides(inherited, "discovery"), inherited);
+  let value = { ...base, maxContextTokens: 128000, supportedReasoningEfforts: ["high"] };
+  const field = label => labeledControls(imageControls.CapabilitiesEditor({
+    modality: "chat", route: true, inherited, value, onChange(next) { value = next; },
+  })).get(label).props;
+  assert.equal(field("模型上下文容量").value, "128000");
+  assert.equal(field("最大输出 Token").placeholder, "继承模型 · 8192");
+  field("模型上下文容量").onChange({ target: { value: "192000" } });
+  assert.equal(value.contextWindowTokens, 192000);
+  assert.ok(!Object.hasOwn(value, "maxContextTokens"));
+  field("最大输出 Token").onChange({ target: { value: "4096" } });
+  field("模型上下文容量").onChange({ target: { value: "" } });
+  assert.equal(field("模型上下文容量").value, "");
+  assert.equal(field("模型上下文容量").placeholder, "继承模型 · 256000");
+  assert.deepEqual(value, { ...base, supportedReasoningEfforts: ["high"], maxOutputTokens: 4096 });
+  field("最大输出 Token").onChange({ target: { value: "" } });
+  assert.deepEqual(value, { ...base, supportedReasoningEfforts: ["high"] });
+});
+
+test("chat capacity validates desktop-compatible integers before save", () => {
+  validateCapabilitiesDraft({ contextWindowTokens: 2, maxOutputTokens: 1 });
+  validateCapabilitiesDraft({ contextWindowTokens: 1_000_000_000, maxOutputTokens: 1_000_000_000 });
+  assert.throws(() => validateCapabilitiesDraft({ contextWindowTokens: 1 }), /模型上下文容量/);
+  for (const invalid of [0, -1, 2.5, 1_000_000_001, Infinity, NaN, "128000"]) {
+    assert.throws(() => validateCapabilitiesDraft({ contextWindowTokens: invalid }), /模型上下文容量/);
+    assert.throws(() => validateCapabilitiesDraft({ maxOutputTokens: invalid }), /最大输出 Token/);
+  }
+});
+
 const editorFixture = async (overrides = {}, kind = "image") => {
   const ImageEditor = await loadImageAdapterEditor();
   const Editor = kind === "video" ? videoAdapterEditor : ImageEditor;
@@ -556,17 +628,7 @@ const editorFixture = async (overrides = {}, kind = "image") => {
     supportsReferenceImages: true, value,
     onChange: (next) => { changes++; value = next; },
   });
-  const controls = () => {
-    const found = new Map();
-    const visit = (node) => {
-      if (Array.isArray(node)) return node.forEach(visit);
-      if (!node || typeof node !== "object" || !node.props) return;
-      if (node.props["aria-label"]) found.set(node.props["aria-label"], node);
-      visit(node.props.children);
-    };
-    visit(element());
-    return found;
-  };
+  const controls = () => labeledControls(element());
   return {
     get value() { return value; },
     get changes() { return changes; },

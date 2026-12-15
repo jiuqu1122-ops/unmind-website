@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { DownloadButton, SiteFooter, SiteHeader, releaseUrl, demoVideoUrl } from "./site-shared";
+import { DownloadButton, SiteFooter, SiteHeader, demoVideoUrl } from "./site-shared";
 import { WorkspacePreview } from "./workbench-preview";
 import { CanvasFusion } from "./canvas-fusion";
 import { RhinoShowcase } from "./rhino-showcase";
@@ -24,16 +24,11 @@ export default function Home() {
             <Link className="quiet-link" href="#rhino">AI建模 <span aria-hidden="true">↘</span></Link>
           </div>
         </div>
-        <a className="version-link" href={releaseUrl}>Windows x64 <i /> 查看版本记录 ↗</a>
       </div>
       <WorkspacePreview />
     </section>
     <CanvasFusion />
     <RhinoShowcase />
-    <aside className="release-note wrap" aria-label="桌面版更新">
-      <strong>10.0.11 更新</strong><p>工作区编译出的 Windows EXE 可以从对话中的文件卡打开、定位或另存。</p>
-      <a href="https://github.com/jiuqu1122-ops/inspiration-drawer/releases/tag/v10.0.11">查看更新说明 ↗</a>
-    </aside>
     <section id="tools" className="tools-section"><div className="wrap">
       <h2>创作时，随手可用</h2>
       <div className="tool-links">{tools.map(tool => <Link key={tool.href} href={tool.href}><i aria-hidden="true" className={`tool-icon icon-${tool.icon}`} /><div><h3>{tool.name}</h3><p>{tool.note}</p></div><b aria-hidden="true">↗</b></Link>)}</div>

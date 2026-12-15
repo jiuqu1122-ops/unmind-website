@@ -327,6 +327,8 @@
 .structuredForm > header strong { font-size: 10px; }
 .structuredForm > header small { color: #7d899b; font-size: 8px; }
 .structuredForm > div,.priceFieldGrid { display: grid; grid-template-columns: repeat(3,1fr); gap: 7px; }
+.structuredForm > .tokenFields { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.tokenFields > small { grid-column: 1 / -1; color: #63738a; font-size: 10px; line-height: 1.5; }
 .executionProtocol { margin: 0; padding: 11px; display: grid; gap: 9px; border: 1px solid #dce4f0; border-radius: 11px; background: #f8faff; }
 .executionProtocol legend { padding: 0 5px; color: #40516d; font-size: 9px; font-weight: 900; }
 .executionProtocol > div:first-of-type { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 7px; }
@@ -468,7 +470,7 @@
   .discoveryIdentity,.discoveryActions,.createModelPanel { grid-column: 1 / -1; }
   .discoveryActions { grid-template-columns: 1fr 1fr; }
   .createModelPanel > header,.createModelPanel > footer,.modelEditorHeader,.aliasManager > header { align-items: stretch; flex-direction: column; }
-  .editorCard .formGrid,.switchGrid,.priceOverviewV2,.structuredForm > div,.executionProtocol > div:first-of-type,.taskExecutionFields,.priceFieldGrid,.costForm,.pricingPolicyV2,.routeCards dl { grid-template-columns: 1fr; }
+  .editorCard .formGrid,.switchGrid,.priceOverviewV2,.structuredForm > div,.structuredForm > .tokenFields,.executionProtocol > div:first-of-type,.taskExecutionFields,.priceFieldGrid,.costForm,.pricingPolicyV2,.routeCards dl { grid-template-columns: 1fr; }
   .aliasManager > header > div:last-child { grid-template-columns: 1fr auto; }
   .priceDiffPanel article { grid-template-columns: 1fr; }
   .mappingSummary { grid-template-columns: 1fr; }

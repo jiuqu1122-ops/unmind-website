@@ -5,6 +5,9 @@ import type { AdminProvider } from "./admin-model";
 import {
   billingTypesByModality,
   canonicalKeyDraft,
+  capacityDraft,
+  capacityFields,
+  capacityValue,
   costSummary,
   effectiveDiscoveryModality,
   formatJson,
@@ -22,6 +25,7 @@ import {
   lowestRouteCost,
   marginDetails,
   marginPercent,
+  maxCapacityTokens,
   modalityLabel,
   modelMatchesModality,
   normalizeCapabilityOption,
@@ -487,7 +491,7 @@ const createDraftFor = (discovery: AiUpstreamDiscovery): CreateDraft => {
     modality,
     billingType: modality ? billingTypesByModality[modality][0]! : "",
     capabilities: Object.keys(discovery.capabilities ?? {}).length
-      ? withoutChatOverrides(cloneObject(discovery.capabilities))
+      ? withoutChatOverrides(cloneObject(discovery.capabilities), "discovery")
       : modality ? defaultCapabilities(modality) : {},
     visible: false,
     enabled: false,
@@ -611,9 +615,10 @@ function SwitchField({ label, hint, checked, onChange }: {
   );
 }
 
-function CapabilitiesEditor({ modality, value, onChange, compact = false, route = false }: {
+function CapabilitiesEditor({ modality, value, onChange, compact = false, route = false, inherited = {} }: {
   modality: AiModelModality;
   value: JsonObject;
+  inherited?: JsonObject;
   onChange: (next: JsonObject) => void;
   compact?: boolean;
   route?: boolean;
@@ -642,7 +647,24 @@ function CapabilitiesEditor({ modality, value, onChange, compact = false, route 
     };
     return (
       <div className={styles.structuredForm} data-compact={compact}>
-        <div className={styles.formGrid}>
+        <header><strong>上下文预算</strong><small>单位为 Token</small></header>
+        <div className={styles.tokenFields}>
+          {capacityFields.map(({ key, label, min }) => {
+            const modelValue = capacityValue(inherited, key);
+            return <label key={key}>
+              <strong>{label}</strong>
+              <input type="number" aria-label={label} min={min} max={maxCapacityTokens} step={1}
+                placeholder={route ? (modelValue ? `继承模型 · ${modelValue}` : "继承模型") : "未声明"}
+                value={capacityValue(value, key)}
+                onChange={event => onChange(capacityDraft(value, key, event.target.value))} />
+            </label>;
+          })}
+          <small>{route
+            ? "单项留空即继承模型。渠道只能收紧上限，不能扩大模型或上游声明的容量。"
+            : "按模型与所有可用渠道声明的最小值计算。容量未知时，桌面端使用 128,000 Token 兼容预算。"}</small>
+        </div>
+        <header><strong>计费分档</strong><small>独立于上下文预算</small></header>
+        <div className={styles.tokenFields}>
           <label><strong>普通上下文上限</strong><input type="number" min={1} value={String(standard.maxInputTokens ?? "")} onChange={(event) => updateTier(0, "maxInputTokens", event.target.value)} /><small>输入 Token</small></label>
           <label><strong>长上下文起点</strong><input type="number" min={1} value={String(extended.minInputTokens ?? "")} onChange={(event) => updateTier(1, "minInputTokens", event.target.value)} /><small>输入 Token</small></label>
         </div>
@@ -2279,6 +2301,7 @@ export function AiModelCenter({ request, providers, onError, onNotice }: Props) 
                         <CapabilitiesEditor
                           modality={detail.modality}
                           route
+                          inherited={detail.capabilities}
                           value={routeDraft.capabilitiesOverride}
                           onChange={(capabilitiesOverride) => setRouteDrafts((current) => ({
                             ...current,

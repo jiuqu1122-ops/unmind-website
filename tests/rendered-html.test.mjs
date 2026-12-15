@@ -15,12 +15,18 @@ async function readTopLevelRoute(route) {
   return readFile(new URL(`../dist/client/${route}/index.html`, import.meta.url), "utf8");
 }
 
+function assertNoReleaseLinks(html) {
+  assert.doesNotMatch(html, /github(?:usercontent|assets)?\.(?:com|io|dev)|git\.io\b|jiuqu1122-ops/i);
+  assert.doesNotMatch(html, /版本记录|版本变更|桌面版更新|查看更新说明|version-link|release-note|10\.0\.11 更新/);
+}
+
 test("renders the finished Inspiration Drawer landing page", async () => {
   const response = await render();
   assert.equal(response.status, 200);
   assert.match(response.headers.get("content-type") ?? "", /^text\/html\b/i);
 
   const html = await response.text();
+  assertNoReleaseLinks(html);
   assert.match(html, /<html[^>]+lang="zh-CN"/i);
   assert.match(html, /<title>灵感harness（灵感抽屉）｜设计师的一站式harness<\/title>/);
   assert.match(html, /<h1[^>]*>设计师的<span>一站式harness<\/span><\/h1>/);
@@ -52,7 +58,7 @@ test("renders the finished Inspiration Drawer landing page", async () => {
   assert.ok(nginx.includes(`return 302 ${source};`));
   assert.match(html, /inspirationdrawer-1475663212\.cos\.ap-singapore\.myqcloud\.com\/downloads\/windows\/Inspiration-Harness-x64-setup\.exe/);
   assert.match(html, /inspirationdrawer-1475663212\.cos\.ap-singapore\.myqcloud\.com\/downloads\/macos\/preview\/Inspiration-Drawer-macOS-Preview\.zip/);
-  assert.match(html, /api\.unmind\.art\/v1\/mobile\/apk/);
+  assert.match(html, /href="https:\/\/api\.unmind\.art\/v1\/mobile\/apk"/);
   assert.doesNotMatch(html, /暂未上线/);
   assert.doesNotMatch(html, /codex-preview|Your site is taking shape|react-loading-skeleton/);
 });
@@ -72,6 +78,7 @@ test("renders the product feature pages", async () => {
   assert.match(pin, /置顶参考/);
 
   for (const html of [materials, notes, pin]) {
+    assertNoReleaseLinks(html);
     assert.match(html, /inspirationdrawer-1475663212\.cos\.ap-singapore\.myqcloud\.com\/downloads\/windows\/Inspiration-Harness-x64-setup\.exe/);
     assert.match(html, /href="\/#download"/);
     assert.match(html, /downloads\/macos\/preview\/Inspiration-Drawer-macOS-Preview\.zip/);
@@ -84,6 +91,8 @@ test("renders inspiration space and the web admin console", async () => {
     readTopLevelRoute("admin"),
   ]);
 
+  assertNoReleaseLinks(space);
+  assertNoReleaseLinks(admin);
   assert.match(space, /灵感空间/);
   assert.match(space, /节点预设、工作流、创作提示词/);
   assert.match(space, /提示词分享/);
@@ -98,6 +107,7 @@ test("renders the remote recharge shell with route-scoped frame policy", async (
     readFile(new URL("../nginx.conf", import.meta.url), "utf8"),
   ]);
 
+  assertNoReleaseLinks(recharge);
   assert.match(recharge, /积分充值/);
   assert.match(recharge, /安全充值会话/);
   assert.match(nginx, /location \/recharge\//);
