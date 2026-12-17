@@ -203,7 +203,7 @@
 }
 
 /* AI Model Center v2 — operations-first workspace */
-.modelCenterV2 { margin-top: 16px; display: grid; gap: 12px; color: #172033; }
+.modelCenterV2 { margin-top: 16px; display: grid; grid-template-columns: minmax(0,1fr); gap: 12px; color: #172033; }
 .modelCenterV2 button { min-height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: #2868ed; color: #fff; font: inherit; font-size: 10px; font-weight: 850; cursor: pointer; }
 .modelCenterV2 button:disabled { cursor: wait; opacity: .5; }
 .modelCenterV2 input,.modelCenterV2 select { width: 100%; min-width: 0; min-height: 38px; padding: 0 10px; border: 1px solid #d9e1ee; border-radius: 9px; outline: none; background: #fbfcff; color: #172033; font: inherit; font-size: 10px; }
@@ -215,17 +215,24 @@
 .modelCenterHero h2 { margin: 5px 0 7px; font-size: 27px; letter-spacing: -.04em; }
 .modelCenterHero p { margin: 0; color: #71809a; font-size: 11px; line-height: 1.7; }
 .modelCommandBar { position: sticky; top: 8px; z-index: 5; padding: 8px; display: grid; grid-template-columns: auto minmax(280px,1fr) auto; align-items: center; gap: 10px; border: 1px solid #dfe5ef; border-radius: 14px; background: rgba(255,255,255,.96); box-shadow: 0 10px 28px rgba(28,44,73,.07); backdrop-filter: blur(12px); }
-.modelCommandBar > nav { display: flex; gap: 4px; }
-.modelCommandBar > nav button { min-height: 34px; background: transparent; color: #647188; }
+.modelCommandBar > nav { display: flex; gap: 4px; min-width: 0; overflow-x: auto; }
+.modelCommandBar > nav button { min-height: 34px; background: transparent; color: #647188; white-space: nowrap; }
 .modelCommandBar > nav button[data-active="true"] { background: #1c2c49; color: #fff; }
 .modelSearchFilters { display: grid; grid-template-columns: minmax(170px,1fr) 128px; gap: 7px; }
+.modelSearchFilters > input:only-child { grid-column: 1 / -1; }
 .syncMenu { position: relative; display: grid; grid-template-columns: auto 34px; gap: 2px; }
 .syncMenu > button { border-radius: 9px 3px 3px 9px; }
 .syncMenu > details > summary { min-height: 36px; display: grid; place-items: center; border-radius: 3px 9px 9px 3px; background: #2868ed; color: #fff; font-size: 9px; cursor: pointer; list-style: none; }
 .syncMenu > details > summary::-webkit-details-marker { display: none; }
-.syncMenu > details > div { position: absolute; top: 42px; right: 0; z-index: 8; width: 190px; padding: 6px; display: grid; gap: 3px; border: 1px solid #dde5f1; border-radius: 11px; background: #fff; box-shadow: 0 18px 45px rgba(29,47,79,.16); }
-.syncMenu > details > div button { background: transparent; color: #526077; text-align: left; }
-.syncMenu > details > div button:hover { background: #eff4ff; color: #215ecf; }
+.syncMenu > details > div {
+  position: absolute; top: calc(100% + 6px); right: 0; z-index: 8;
+  box-sizing: border-box; width: min(238px,calc(100vw - 64px)); max-height: var(--channel-menu-height,45dvh);
+  overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable;
+  padding: 6px; display: grid; gap: 3px; border: 1px solid #dde5f1; border-radius: 11px; background: #fff; box-shadow: 0 18px 45px rgba(29,47,79,.16);
+}
+.syncMenu > details[data-above="true"] > div { top: auto; bottom: calc(100% + 6px); }
+.syncMenu > details > div button { background: transparent; color: #526077; text-align: left; overflow-wrap: anywhere; }
+.syncMenu > details > div button:hover,.syncMenu > details > div button:focus-visible { background: #eff4ff; color: #215ecf; }
 .syncResult { padding: 14px 16px; display: grid; grid-template-columns: minmax(160px,.65fr) minmax(460px,1.5fr) auto; align-items: center; gap: 16px; border: 1px solid #cde8dd; border-radius: 14px; background: #f2fbf7; }
 .syncResult > div { display: grid; gap: 3px; }
 .syncResult > div span { color: #16835f; font-size: 8px; font-weight: 900; letter-spacing: .12em; }
@@ -263,6 +270,8 @@
 .createModelPanel > header > div { display: grid; gap: 3px; }
 .createModelPanel > header small,.createModelPanel > footer p { margin: 0; color: #7c899d; font-size: 9px; }
 .modelTablePanel { overflow: auto; }
+.archivedHint { margin: 0; padding: 14px 12px; color: #647188; font-size: 11px; }
+.modelTable.archivedTable { min-width: 650px; }
 .modelTable { width: 100%; min-width: 1060px; border-collapse: collapse; font-size: 9px; font-variant-numeric: tabular-nums; }
 .modelTable th { padding: 10px 12px; border-bottom: 1px solid #e3e8f0; background: #f7f9fc; color: #7b8799; font-size: 8px; font-weight: 850; text-align: left; white-space: nowrap; }
 .modelTable td { padding: 11px 12px; border-bottom: 1px solid #edf0f5; color: #506078; white-space: nowrap; }
@@ -281,6 +290,8 @@
 .humanStatus[data-status="上游异常"] { background: #fff0f0; color: #bc3f3f; }
 .pendingBadge { background: #fff1dd; color: #a7610a; }
 .modelTable td:last-child button { min-height: 29px; padding: 0 9px; background: #eef3fd; color: #2c61bc; }
+.modelTable td:last-child button.textDanger { margin-inline-start: 4px; }
+.modelTable td:last-child button.textDanger:hover:not(:disabled) { background: #fff0f0!important; }
 .modelEditor { overflow: hidden; }
 .modelEditor[aria-busy="true"] { opacity: .72; }
 .modelEditorHeader { padding: 20px 22px; display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; border-bottom: 1px solid #e5eaf2; }

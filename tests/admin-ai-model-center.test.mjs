@@ -491,7 +491,7 @@ const loadImageAdapterEditor = async () => {
     if (id === "./admin.module.css") return {};
     return require(id);
   };
-  new Function("require", "exports", compiled + "\nObject.assign(exports, { CanvasLayerTaskCard, CapabilitiesEditor, CostEditor, check8kActivation, normalizedPrice, routeCostForSave });")(componentRequire, exports);
+  new Function("require", "exports", compiled + "\nObject.assign(exports, { CanvasLayerTaskCard, CapabilitiesEditor, CostEditor, check8kActivation, normalizedPrice, routeCostForSave, SyncMenu, syncMenuPosition, matchesModelSearch, operationErrorMessage });")(componentRequire, exports);
   imageControls = exports;
   imageAdapterEditor = exports.ImageAdapterEditor;
   videoAdapterEditor = exports.VideoAdapterEditor;
@@ -500,6 +500,36 @@ const loadImageAdapterEditor = async () => {
   assert.equal(typeof imageAdapterEditor, "function");
   return imageAdapterEditor;
 };
+
+test("long sync menus keep all channels accessible above or below the trigger", async () => {
+  await loadImageAdapterEditor();
+  const { SyncMenu, syncMenuPosition } = imageControls;
+  assert.deepEqual(syncMenuPosition(366, 402, 460), { openAbove: true, height: 350 });
+  assert.deepEqual(syncMenuPosition(8, 44, 300), { openAbove: false, height: 240 });
+  assert.deepEqual(syncMenuPosition(8, 44, 900), { openAbove: false, height: 380 });
+  const providers = Array.from({ length: 60 }, (_, id) => ({ id, name: "Channel " + id }));
+  const html = renderToStaticMarkup(require("react").createElement(SyncMenu, { providers, busy: false }));
+  assert.match(html, /选择同步渠道/);
+  assert.match(html, /全部同步/);
+  assert.match(html, /Channel 59/);
+  const css = await readFile(new URL("../app/admin/admin.module.css", import.meta.url), "utf8");
+  assert.match(css, /\.syncMenu[^{}]*\{[^{}]*max-height: var\(--channel-menu-height[^{}]*overflow-y: auto/);
+});
+
+test("deleted models can be found by channel or model and report binding and concurrency conflicts", async () => {
+  await loadImageAdapterEditor();
+  const { matchesModelSearch, operationErrorMessage } = imageControls;
+  const archived = {
+    status: "ARCHIVED", displayName: "Draft title", canonicalModelKey: "test-chat",
+    routes: [{ channel: { name: "Channel A" }, upstreamModelId: "old-upstream" }],
+  };
+  for (const term of ["", " TITLE ", "test-chat", "channel a", "upstream"]) assert.equal(matchesModelSearch(archived, term), true);
+  assert.equal(matchesModelSearch(archived, "other"), false);
+  assert.match(operationErrorMessage(new Error("Move internal usage bindings before archiving this model")), /任务模型/);
+  for (const reason of ["Model is already archived", "Model is not archived", "Model configuration was modified by another administrator"]) {
+    assert.match(operationErrorMessage(Object.assign(new Error(reason), { status: 409 })), /刷新/);
+  }
+});
 
 test("editing reasoning does not replace an inherited or synced chat cost", async () => {
   await loadImageAdapterEditor();

@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useState } from "react";
+import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { AdminProvider } from "./admin-model";
 import {
   billingTypesByModality,
@@ -67,7 +67,9 @@ import {
 import styles from "./admin.module.css";
 
 type AdminRequest = <T>(path: string, options?: RequestInit) => Promise<T>;
-type CenterView = "all" | AiModelModality | "usage" | "unmapped";
+type CenterView = "all" | AiModelModality | "usage" | "unmapped" | "archived";
+type ArchivedModel = Omit<AdminAiModelSummary, "status"> & { status: "ARCHIVED" };
+type ModelTarget = Pick<AdminAiModelSummary, "id" | "canonicalModelKey" | "displayName" | "updatedAt">;
 type StatusFilter = "all" | "visible" | "hidden" | "enabled" | "disabled" | "no-route" | "cost-warning" | "pending";
 
 type BasicDraft = {
@@ -187,7 +189,13 @@ const reasonMessage = (reason: unknown, fallback: string) => (
 const operationErrorMessage = (reason: unknown, fallback: string) => {
   const message = reasonMessage(reason, fallback);
   const status = reason && typeof reason === "object" ? (reason as { status?: number }).status : undefined;
+  if (message === "Move internal usage bindings before archiving this model") {
+    return "该模型仍被任务使用，请先在「任务模型」中更换绑定并保存。";
+  }
   if (status !== 409) return message;
+  if (["Model configuration was modified by another administrator", "Model is already archived", "Model is not archived"].includes(message)) {
+    return "模型状态或配置已变更，请刷新页面，核对后再操作。";
+  }
   if (message === "A manually managed alias conflicts with this route mapping") {
     return "该上游模型名与手动维护的兼容名称冲突，请先处理该兼容名称后再映射。";
   }
@@ -1454,6 +1462,122 @@ function CanvasLayerTaskCard({ task, settings, request, onError, onNotice, refre
   </section>;
 }
 
+function syncMenuPosition(top: number, bottom: number, viewport: number) {
+  // Allow for the gap at the trigger and a margin against the viewport edge.
+  const above = top - 16;
+  const below = viewport - bottom - 16;
+  const openAbove = below < 320 && above > below;
+  return { openAbove, height: Math.max(0, Math.min(380, openAbove ? above : below)) };
+}
+
+function SyncMenu({ providers, busy, sync }: {
+  providers: AdminProvider[];
+  busy: boolean;
+  sync: (provider?: AdminProvider) => Promise<void>;
+}) {
+  const menu = useRef<HTMLDetailsElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const element = menu.current;
+    if (!open || !element) return;
+    const position = () => {
+      const { top, bottom } = element.getBoundingClientRect();
+      if (bottom <= 0 || top >= window.innerHeight) {
+        element.open = false;
+        return;
+      }
+      const { openAbove, height } = syncMenuPosition(top, bottom, window.innerHeight);
+      element.dataset.above = String(openAbove);
+      element.style.setProperty("--channel-menu-height", height + "px");
+    };
+    const dismiss = (event: Event) => {
+      if (event.target instanceof Node && !element.contains(event.target)) element.open = false;
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        element.open = false;
+        element.querySelector("summary")?.focus();
+      }
+    };
+    position();
+    window.addEventListener("resize", position);
+    window.addEventListener("scroll", position, true);
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("focusin", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      delete element.dataset.above;
+      element.style.removeProperty("--channel-menu-height");
+      window.removeEventListener("resize", position);
+      window.removeEventListener("scroll", position, true);
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("focusin", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  const choose = (provider?: AdminProvider) => {
+    if (menu.current) menu.current.open = false;
+    void sync(provider);
+  };
+  return <div className={styles.syncMenu}>
+    <button type="button" disabled={busy} onClick={() => choose()}>{busy ? "正在同步…" : "同步上游模型"}</button>
+    <details ref={menu} onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary aria-label="选择同步渠道">▾</summary>
+      <div role="group" aria-label="同步渠道">
+        <button type="button" disabled={busy} onClick={() => choose()}>全部同步</button>
+        {providers.map(provider => <button key={provider.id} type="button" disabled={busy} onClick={() => choose(provider)}>{provider.name}</button>)}
+      </div>
+    </details>
+  </div>;
+}
+
+function matchesModelSearch(model: AdminAiModelSummary | ArchivedModel, query: string) {
+  const term = query.trim().toLowerCase();
+  return !term || [model.displayName, model.canonicalModelKey, ...model.routes.flatMap(route => [route.channel?.name ?? "", route.upstreamModelId])]
+    .some(value => value.toLowerCase().includes(term));
+}
+
+function ArchivedModelTable({ request, query, busy, restore }: {
+  request: AdminRequest;
+  query: string;
+  busy: boolean;
+  restore: (model: ArchivedModel) => void;
+}) {
+  const [items, setItems] = useState<ArchivedModel[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    request<{ items: ArchivedModel[] }>("/v1/admin/ai-models/?status=ARCHIVED", { signal: controller.signal })
+      .then(page => {
+        if (!controller.signal.aborted) setItems(page.items.filter(model => model.status === "ARCHIVED"));
+      })
+      .catch(reason => {
+        if (!controller.signal.aborted) setError(reasonMessage(reason, "已删除模型读取失败"));
+      })
+      .finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    return () => controller.abort();
+  }, [request, retry]);
+  if (loading) return <p className={styles.empty} role="status">正在读取已删除的模型…</p>;
+  if (error) return <p className={styles.error} role="alert">{error} <button type="button" onClick={() => {
+    setError(""); setLoading(true); setRetry(value => value + 1);
+  }}>重试</button></p>;
+  const matches = items.filter(model => matchesModelSearch(model, query));
+  return <section className={styles.modelTablePanel} aria-label="已删除模型">
+    <p className={styles.archivedHint}>已删除的模型不对用户展示，也无法调用。恢复后需在「编辑」中重新启用并发布。</p>
+    {matches.length ? <table className={`${styles.modelTable} ${styles.archivedTable}`}>
+      <thead><tr><th>模型</th><th>保留的渠道</th><th>价格版本</th><th>最后更新</th><th>操作</th></tr></thead>
+      <tbody>{matches.map(model => <tr key={model.id}>
+        <td><strong>{model.displayName}</strong><small>{modalityLabel[model.modality]} · {model.canonicalModelKey}</small></td>
+        <td>{model.routes.length} 个渠道</td><td>{model.priceVersion ? `V${model.priceVersion}` : "未发布"}</td>
+        <td>{formatDateTime(model.updatedAt)}</td>
+        <td><button type="button" disabled={busy} aria-label={`恢复 ${model.displayName}`} onClick={() => restore(model)}>恢复</button></td>
+      </tr>)}</tbody>
+    </table> : <p className={styles.empty}>{items.length ? "没有匹配的已删除模型" : "暂无已删除模型"}</p>}
+  </section>;
+}
+
 export function AiModelCenter({ request, providers, onError, onNotice }: Props) {
   const [supported, setSupported] = useState(true);
   const [loading, setLoading] = useState(true);
@@ -1806,7 +1930,10 @@ export function AiModelCenter({ request, providers, onError, onNotice }: Props) 
   };
 
   const selectModel = (modelKey: string) => requestNavigation("切换模型", () => { void loadDetail(modelKey); });
-  const changeView = (next: CenterView) => requestNavigation("切换页面", () => setView(next));
+  const changeView = (next: CenterView) => requestNavigation("切换页面", () => {
+    if (next === "archived" || view === "archived") setQuery("");
+    setView(next);
+  });
 
   const toggleRoute = async (route: AiModelRoute, enabled: boolean) => {
     const enabledRoutes = detail?.routes.filter((item) => item.enabled) ?? [];
@@ -1995,13 +2122,58 @@ export function AiModelCenter({ request, providers, onError, onNotice }: Props) 
     }), `${usageModelLabels[key]}任务模型已保存`);
   };
 
+  const archiveModel = (model: ModelTarget) => {
+    const usages = usageBindings.items.filter(item => item.canonicalModelId === model.id);
+    if (usages.length) {
+      setConfirmation({
+        title: "请先更换任务模型",
+        message: `「${usages.map(item => usageModelLabels[item.key]).join("、")}」仍在使用“${model.displayName}”。请选择其他模型，保存后再删除。`,
+        confirmLabel: "前往任务模型",
+        action: async () => { setView("usage"); },
+      });
+      return;
+    }
+    setConfirmation({
+      title: "删除这个模型？",
+      message: <><p>“{model.displayName}”（{model.canonicalModelKey}）将立即停用并从用户端和常用列表移除。</p>
+        <strong>渠道映射、价格版本和历史账单都会保留。可在「已删除」中恢复。</strong></>,
+      confirmLabel: "确认删除模型",
+      danger: true,
+      action: async () => {
+        await perform(() => request(`/v1/admin/ai-models/${encodeURIComponent(model.canonicalModelKey)}/archive`, {
+          method: "POST",
+          body: JSON.stringify({ expectedUpdatedAt: model.updatedAt }),
+        }), `${model.displayName} 已移至「已删除」`, model.canonicalModelKey === selectedKey ? "" : selectedKey);
+      },
+    });
+  };
+
+  const restoreModel = (model: ArchivedModel) => {
+    setConfirmation({
+      title: "恢复这个模型？",
+      message: `“${model.displayName}”（${model.canonicalModelKey}）将回到模型列表，仍保持隐藏和停用。请核对渠道和价格后再发布。`,
+      confirmLabel: "确认恢复",
+      action: async () => {
+        const restored = await perform(() => request(`/v1/admin/ai-models/${encodeURIComponent(model.canonicalModelKey)}/restore`, {
+          method: "POST",
+          body: JSON.stringify({ expectedUpdatedAt: model.updatedAt }),
+        }), `${model.displayName} 已恢复，仍保持隐藏和停用`, model.canonicalModelKey);
+        if (restored) {
+          setQuery("");
+          setStatusFilter("all");
+          setView("all");
+        }
+      },
+    });
+  };
+
   const deleteModel = () => {
     if (!detail) return;
     const model = detail;
     setConfirmation({
       title: "永久删除这个模型？",
       message: <><p>将删除“{model.displayName}”及其未发布配置和兼容名称。此操作无法撤销。</p><strong>仅未启用、未展示、没有渠道、没有价格版本和调用记录的草稿模型允许删除。</strong></>,
-      confirmLabel: "确认删除模型",
+      confirmLabel: "确认永久删除",
       danger: true,
       action: async () => { await perform(() => request(`/v1/admin/ai-models/${encodeURIComponent(model.canonicalModelKey)}`, {
         method: "DELETE",
@@ -2049,9 +2221,9 @@ export function AiModelCenter({ request, providers, onError, onNotice }: Props) 
   };
 
   const filteredModels = useMemo(() => models.filter((model) => {
-    if (view !== "all" && view !== "unmapped" && view !== "usage" && !modelMatchesModality(model, view)) return false;
-    const haystack = `${model.displayName} ${model.canonicalModelKey} ${model.routes.map((route) => `${route.channel?.name ?? ""} ${route.upstreamModelId}`).join(" ")}`.toLowerCase();
-    if (query.trim() && !haystack.includes(query.trim().toLowerCase())) return false;
+    if (view === "archived" || view === "usage" || view === "unmapped") return false;
+    if (view !== "all" && !modelMatchesModality(model, view)) return false;
+    if (!matchesModelSearch(model, query)) return false;
     if (statusFilter === "visible" && !model.visible) return false;
     if (statusFilter === "hidden" && model.visible) return false;
     if (statusFilter === "enabled" && !model.enabled) return false;
@@ -2104,25 +2276,24 @@ export function AiModelCenter({ request, providers, onError, onNotice }: Props) 
 
       <section className={styles.modelCommandBar}>
         <nav aria-label="模型类型">
-          {(["all", "chat", "image", "video", "audio", "usage", "unmapped"] as const).map((item) => (
-            <button key={item} type="button" data-active={view === item} onClick={() => changeView(item)}>{item === "all" ? "全部" : item === "usage" ? "任务模型" : item === "unmapped" ? `未映射 ${unmapped.length}` : modalityLabel[item]}</button>
+          {(["all", "chat", "image", "video", "audio", "usage", "unmapped", "archived"] as const).map((item) => (
+            <button key={item} type="button" data-active={view === item} aria-pressed={view === item} disabled={busy} onClick={() => changeView(item)}>{item === "all" ? "全部" : item === "usage" ? "任务模型" : item === "archived" ? "已删除" : item === "unmapped" ? `未映射 ${unmapped.length}` : modalityLabel[item]}</button>
           ))}
         </nav>
         <div className={styles.modelSearchFilters}>
           {view !== "usage" && <input type="search" placeholder="搜索模型、渠道或上游名称" value={query} onChange={(event) => setQuery(event.target.value)} />}
-          {view !== "unmapped" && view !== "usage" && <select aria-label="状态筛选" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}><option value="all">全部状态</option><option value="visible">用户可见</option><option value="hidden">已隐藏</option><option value="enabled">允许调用</option><option value="disabled">已停用</option><option value="no-route">无上游</option><option value="cost-warning">成本异常</option><option value="pending">价格待发布</option></select>}
+          {view !== "unmapped" && view !== "usage" && view !== "archived" && <select aria-label="状态筛选" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}><option value="all">全部状态</option><option value="visible">用户可见</option><option value="hidden">已隐藏</option><option value="enabled">允许调用</option><option value="disabled">已停用</option><option value="no-route">无上游</option><option value="cost-warning">成本异常</option><option value="pending">价格待发布</option></select>}
         </div>
-        <div className={styles.syncMenu}>
-          <button type="button" disabled={busy} onClick={() => void syncProvider()}>{busy ? "正在同步…" : "同步上游模型"}</button>
-          <details><summary aria-label="选择同步渠道">▾</summary><div><button type="button" disabled={busy} onClick={() => void syncProvider()}>全部同步</button>{providers.map((provider) => <button key={provider.id} type="button" disabled={busy} onClick={() => void syncProvider(provider)}>{provider.name}</button>)}</div></details>
-        </div>
+        <SyncMenu providers={providers} busy={busy} sync={syncProvider} />
       </section>
 
       {syncResult && <section className={styles.syncResult}><div><span>同步完成</span><strong>{syncResult.failedProviders ? `${syncResult.failedProviders} 个渠道失败` : "上游数据已刷新"}</strong></div><dl><div><dt>发现新模型</dt><dd>{syncResult.newModels}</dd></div><div><dt>成本变化</dt><dd>{syncResult.costChanges}</dd></div><div><dt>状态变化</dt><dd>{syncResult.statusChanges}</dd></div><div><dt>未映射模型</dt><dd>{syncResult.unmapped}</dd></div></dl><button type="button" onClick={() => setShowChanges((current) => !current)}>{showChanges ? "收起变化" : "查看变化"}</button></section>}
 
       {showChanges && <section className={styles.changeCenter}><header><div><span>待处理变化</span><h3>需要运营确认的事项</h3></div><strong>{syncChanges.length + attentionModels.length}</strong></header><div>{syncChanges.slice(0, 8).map((item, index) => { const model = models.find((candidate) => candidate.id === item.canonicalModelId); return <button type="button" key={`${item.providerId}:${item.upstreamModelId}:${item.kind}:${index}`} onClick={() => model ? selectModel(model.canonicalModelKey) : setView("unmapped")}><b>{item.kind === "NEW_MODEL" ? "新上游模型" : item.kind === "COST_CHANGED" ? "成本变化" : "状态变化"}</b><span>{item.providerName} · {item.upstreamModelId}</span><small>{item.kind === "COST_CHANGED" ? `${costSummary(jsonObjectOrNull(item.before))} → ${costSummary(jsonObjectOrNull(item.after))}；用户售价保持不变` : item.kind === "STATUS_CHANGED" ? `${String(item.before ?? "未知")} → ${String(item.after ?? "未知")}` : model ? `已识别为 ${model.displayName}，新渠道默认停用` : "等待映射"}</small></button>; })}{attentionModels.slice(0, 6).map((model) => <button type="button" key={model.id} onClick={() => selectModel(model.canonicalModelKey)}><b>{model.pendingPrice ? "价格待发布" : "渠道需处理"}</b><span>{model.displayName}</span><small>{model.pendingPrice ? `${priceSummary(model.currentPrice)} → ${priceSummary(model.pendingPrice)}` : "用户售价保持不变"}</small></button>)}</div>{!syncChanges.length && !attentionModels.length && <p>没有待处理变化</p>}</section>}
 
-      {view === "usage" ? (
+      {view === "archived" ? (
+        <ArchivedModelTable request={request} query={query} busy={busy || loading} restore={restoreModel} />
+      ) : view === "usage" ? (
         <section className={styles.modelEditor} aria-busy={loading || busy}>
           <header className={styles.modelEditorHeader}>
             <div><h3>任务模型</h3><p>按任务设置调用模型、渠道和积分。</p></div>
@@ -2208,18 +2379,26 @@ export function AiModelCenter({ request, providers, onError, onNotice }: Props) 
         <>
           <section className={styles.modelTablePanel}>
             <table className={styles.modelTable}>
-              <thead><tr><th>模型</th><th>状态</th><th>用户可见</th><th>允许调用</th><th>上游</th><th>成本</th><th>售价</th><th>毛利率</th><th>价格状态</th><th>最后同步</th><th /></tr></thead>
+              <thead><tr><th>模型</th><th>状态</th><th>用户可见</th><th>允许调用</th><th>上游</th><th>成本</th><th>售价</th><th>毛利率</th><th>价格状态</th><th>最后同步</th><th>操作</th></tr></thead>
               <tbody>{filteredModels.map((model) => {
                 const costRoute = model.currentRoute ?? lowestRouteCost(model.routes);
                 const margin = marginPercent(model.currentPrice, costRoute?.costProfile ?? null);
-                return <tr key={model.id} data-selected={selectedKey === model.canonicalModelKey}><td><strong>{model.displayName}</strong><small>{modalityLabel[model.modality]} · {model.canonicalModelKey}</small></td><td><span className={styles.humanStatus} data-status={humanModelStatus(model)}>{humanModelStatus(model)}</span></td><td><i data-on={model.visible}>{model.visible ? "开" : "关"}</i></td><td><i data-on={model.enabled}>{model.enabled ? "开" : "关"}</i></td><td>{model.routes.length} 个渠道</td><td>{costSummary(costRoute?.costProfile ?? null)}</td><td>{priceSummary(model.currentPrice)}</td><td>{formatMargin(margin)}</td><td>{model.pendingPrice ? <b className={styles.pendingBadge}>有待发布修改</b> : `已发布 V${model.priceVersion ?? "-"}`}</td><td>{formatDateTime(model.lastSync)}</td><td><button type="button" onClick={() => selectModel(model.canonicalModelKey)}>编辑</button></td></tr>;
+                return <tr key={model.id} data-selected={selectedKey === model.canonicalModelKey}><td><strong>{model.displayName}</strong><small>{modalityLabel[model.modality]} · {model.canonicalModelKey}</small></td><td><span className={styles.humanStatus} data-status={humanModelStatus(model)}>{humanModelStatus(model)}</span></td><td><i data-on={model.visible}>{model.visible ? "开" : "关"}</i></td><td><i data-on={model.enabled}>{model.enabled ? "开" : "关"}</i></td><td>{model.routes.length} 个渠道</td><td>{costSummary(costRoute?.costProfile ?? null)}</td><td>{priceSummary(model.currentPrice)}</td><td>{formatMargin(margin)}</td><td>{model.pendingPrice ? <b className={styles.pendingBadge}>有待发布修改</b> : `已发布 V${model.priceVersion ?? "-"}`}</td><td>{formatDateTime(model.lastSync)}</td><td>
+                  <button type="button" disabled={busy || loading} onClick={() => selectModel(model.canonicalModelKey)}>编辑</button>
+                  <button type="button" className={styles.textDanger} aria-label={`删除 ${model.displayName}`}
+                    title={dirty ? "请先保存或放弃当前修改" : "移至已删除"}
+                    disabled={busy || loading || dirty} onClick={() => archiveModel(model)}>删除</button>
+                </td></tr>;
               })}</tbody>
             </table>
             {!filteredModels.length && <p className={styles.empty}>当前筛选下没有模型</p>}
           </section>
 
           {detail && <section className={styles.modelEditor} aria-busy={loading || busy}>
-            <header className={styles.modelEditorHeader}><div><span>{detail.canonicalModelKey}</span><h3>{detail.displayName}</h3><p>{basic.routingMode === "LEGACY" ? "正在使用旧版兼容配置，不影响当前使用。" : "由已启用的上游渠道按优先级提供服务。"}</p></div><div><i data-on={detail.visible}>{detail.visible ? "用户可见" : "已隐藏"}</i><i data-on={detail.enabled}>{detail.enabled ? "允许调用" : "已停用"}</i>{dirty && <b>有未保存修改</b>}{canDeleteSelectedModel && <button type="button" className={styles.textDanger} disabled={busy || dirty} onClick={deleteModel}>删除模型</button>}</div></header>
+            <header className={styles.modelEditorHeader}><div><span>{detail.canonicalModelKey}</span><h3>{detail.displayName}</h3><p>{basic.routingMode === "LEGACY" ? "正在使用旧版兼容配置，不影响当前使用。" : "由已启用的上游渠道按优先级提供服务。"}</p></div><div><i data-on={detail.visible}>{detail.visible ? "用户可见" : "已隐藏"}</i><i data-on={detail.enabled}>{detail.enabled ? "允许调用" : "已停用"}</i>{dirty && <b>有未保存修改</b>}
+              <button type="button" className={styles.textDanger} disabled={busy || loading || dirty} onClick={() => archiveModel(detail)}>删除模型</button>
+              {canDeleteSelectedModel && <button type="button" className={styles.textDanger} disabled={busy || loading || dirty} onClick={deleteModel}>永久删除草稿</button>}
+            </div></header>
 
             {basic.visible && !basic.enabled && <div className={styles.inlineWarning}>用户可以看到，但当前无法调用。</div>}
             {basic.status === "PUBLISHED" && basic.enabled && basic.routingMode === "MANAGED" && !detail.routes.some(operationalManagedRoute) && <div className={styles.inlineWarning}>无可用调用路由：该模型已发布并允许调用，但没有 enabled、upstream available、健康且渠道 ACTIVE 的 route。</div>}
@@ -2330,9 +2509,12 @@ export function AiModelCenter({ request, providers, onError, onNotice }: Props) 
 
       {remapRoute && detail && <div className={styles.modalBackdrop} role="presentation"><section className={styles.operationModal} role="dialog" aria-modal="true" aria-labelledby="remap-title"><header><div><span>映射变更</span><h3 id="remap-title">更改上游映射</h3></div><button type="button" aria-label="关闭" onClick={() => setRemapRoute(null)}>×</button></header><div className={styles.mappingSummary}><article><small>当前上游</small><strong>{remapRoute.channel?.name ?? remapRoute.provider}</strong><span>{remapRoute.upstreamModelId}</span></article><b>→</b><article><small>重新映射到</small><strong>{models.find((model) => model.canonicalModelKey === remapTarget)?.displayName ?? "请选择模型"}</strong><span>{modalityLabel[detail.modality]}模型</span></article></div><input type="search" placeholder="搜索同类型模型" value={remapQuery} onChange={(event) => setRemapQuery(event.target.value)} /><div className={styles.remapCandidates}>{models.filter((model) => model.modality === detail.modality && model.canonicalModelKey !== detail.canonicalModelKey && `${model.displayName} ${model.canonicalModelKey}`.toLowerCase().includes(remapQuery.toLowerCase())).map((model) => <label key={model.id} data-selected={remapTarget === model.canonicalModelKey}><input type="radio" name="remap-target" checked={remapTarget === model.canonicalModelKey} onChange={() => setRemapTarget(model.canonicalModelKey)} /><span><strong>{model.displayName}</strong><small>{modalityLabel[model.modality]}模型 · 当前售价 {priceSummary(model.currentPrice)}</small></span></label>)}</div>{remapTarget && <div className={styles.impactNotice}><strong>确认影响</strong><ul><li>上游渠道归属会改变</li><li>Route ID、成本和优先级会保留</li><li>两个模型的用户售价都不会移动</li><li>历史账单和价格快照不会变化</li></ul></div>}<footer><button type="button" className={styles.ghost} onClick={() => setRemapRoute(null)}>取消</button><button type="button" disabled={busy || !remapTarget} onClick={() => void confirmRemap()}>{busy ? "正在更改…" : "确认更改"}</button></footer></section></div>}
 
-      {confirmation && <div className={styles.modalBackdrop} role="presentation"><section className={styles.confirmModal} role="alertdialog" aria-modal="true"><header><h3>{confirmation.title}</h3></header><div>{confirmation.message}</div><footer><button type="button" className={styles.ghost} onClick={() => setConfirmation(null)}>取消</button><button type="button" data-danger={confirmation.danger} disabled={busy} onClick={() => void (async () => { await confirmation.action(); setConfirmation(null); })()}>{busy ? "正在处理…" : confirmation.confirmLabel}</button></footer></section></div>}
+      {confirmation && <div className={styles.modalBackdrop} role="presentation"><section className={styles.confirmModal} role="alertdialog" aria-modal="true" aria-labelledby="model-confirm-title" aria-describedby="model-confirm-message"
+        onKeyDown={event => { if (event.key === "Escape" && !busy) setConfirmation(null); }}>
+        <header><h3 id="model-confirm-title">{confirmation.title}</h3></header><div id="model-confirm-message">{confirmation.message}</div>
+        <footer><button type="button" autoFocus className={styles.ghost} disabled={busy} onClick={() => setConfirmation(null)}>取消</button><button type="button" data-danger={confirmation.danger} disabled={busy} onClick={() => void (async () => { await confirmation.action(); setConfirmation(null); })()}>{busy ? "正在处理…" : confirmation.confirmLabel}</button></footer></section></div>}
 
-      {pendingNavigation && <div className={styles.modalBackdrop} role="presentation"><section className={styles.confirmModal} role="alertdialog" aria-modal="true"><header><h3>有未保存的修改</h3></header><div><p>要{pendingNavigation.label}吗？你可以先保存当前修改，或放弃后继续。</p></div><footer className={styles.threeActions}><button type="button" className={styles.ghost} onClick={() => setPendingNavigation(null)}>继续编辑</button><button type="button" className={styles.textDanger} onClick={() => { const action = pendingNavigation.action; setPendingNavigation(null); action(); }}>放弃修改</button><button type="button" disabled={busy} onClick={() => void (async () => { if (await saveAllDrafts()) { const action = pendingNavigation.action; setPendingNavigation(null); action(); } })()}>保存后继续</button></footer></section></div>}
+      {pendingNavigation && <div className={styles.modalBackdrop} role="presentation"><section className={styles.confirmModal} role="alertdialog" aria-modal="true"><header><h3>有未保存的修改</h3></header><div><p>要{pendingNavigation.label}吗？你可以先保存当前修改，或放弃后继续。</p></div><footer className={styles.threeActions}><button type="button" className={styles.ghost} onClick={() => setPendingNavigation(null)}>继续编辑</button><button type="button" className={styles.textDanger} onClick={() => { const action = pendingNavigation.action; if (detail) applyDetail(detail); setPendingNavigation(null); action(); }}>放弃修改</button><button type="button" disabled={busy} onClick={() => void (async () => { if (await saveAllDrafts()) { const action = pendingNavigation.action; setPendingNavigation(null); action(); } })()}>保存后继续</button></footer></section></div>}
     </div>
   );
 }
