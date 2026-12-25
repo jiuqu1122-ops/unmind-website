@@ -54,7 +54,12 @@ export type AdminUserDetail = AdminUser & {
   ledger: AdminLedgerEntry[];
 };
 
-export type AdminEnterprise = {
+type EnterpriseTerm = {
+  expiresAt: string | null;
+  expired: boolean;
+};
+
+export type AdminEnterprise = EnterpriseTerm & {
   name: string;
   seatLimit: number;
   members: (EnterpriseMember & { joined: boolean })[];
@@ -72,7 +77,7 @@ type EnterpriseMember = {
 export type EnterpriseResponse = {
   company: AdminEnterprise | null;
   archivedCompany: AdminEnterprise | null;
-  accounts: (EnterpriseMember & { name: string; revoked: boolean })[];
+  accounts: (EnterpriseMember & EnterpriseTerm & { name: string; revoked: boolean })[];
 };
 
 export type EnterpriseLedgerEntry = Omit<AdminLedgerEntry, "description"> & {
@@ -96,7 +101,42 @@ export function enterpriseCredits(value: string) {
   return value.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
 }
 
+// The admin date picker uses Beijing time even on machines in other time zones.
+export function enterpriseExpiryInput(value?: string | null) {
+  if (!value) return "";
+  return new Date(Date.parse(value) + 8 * 60 * 60 * 1000).toISOString().slice(0, 16);
+}
+
+export function enterpriseTermLabel({ expiresAt, expired }: EnterpriseTerm) {
+  if (!expiresAt) return "长期有效";
+  return (expired ? "已到期 · " : "有效至 ") + enterpriseExpiryInput(expiresAt).replace("T", " ") + "（北京时间）";
+}
+
+export function enterpriseExpiryChange(value: string, company?: AdminEnterprise | null) {
+  // Omit unchanged dates, preserving seconds and any concurrent renewal.
+  if (company && enterpriseExpiryInput(company.expiresAt) === value) return {};
+  return { expiresAt: value ? new Date(value + "+08:00").toISOString() : null };
+}
+
+export function deductionPreview(available: string | undefined, amount: string) {
+  if (!available || !/^\d{1,18}(?:\.\d{1,6})?$/.test(available)) return { issue: "请刷新个人钱包余额。" };
+  if (!/^(?:0|[1-9]\d{0,15})(?:\.\d{1,6})?$/.test(amount)) {
+    return { issue: "请输入正数，整数最多 16 位，小数最多 6 位。" };
+  }
+  const units = (value: string) => {
+    const [whole, fraction = ""] = value.split(".");
+    return BigInt(whole + fraction.padEnd(6, "0"));
+  };
+  const deduction = units(amount);
+  if (!deduction) return { issue: "扣减积分必须大于零。" };
+  const remaining = units(available) - deduction;
+  if (remaining < 0n) return { issue: "扣减金额超过个人可用积分。" };
+  const digits = remaining.toString().padStart(7, "0");
+  return { balance: enterpriseCredits(digits.slice(0, -6) + "." + digits.slice(-6)) };
+}
+
 export function enterpriseAddIssue(company: AdminEnterprise, email: string) {
+  if (company.expired) return "企业已到期，请先续期。";
   const address = email.trim().toLowerCase();
   const member = address && company.members.find(item => item.email?.toLowerCase() === address);
   if (member && member.joined) return "该账号已加入企业。";

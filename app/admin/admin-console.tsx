@@ -4,6 +4,7 @@ import { FormEvent, useCallback, useRef, useState } from "react";
 import { apiBaseUrl } from "../site-shared";
 import {
   newProviderDraft,
+  enterpriseCredits,
   adminUsagePeriodLabel,
   membershipQuotasFromFreeQuota,
   membershipQuotaTypeForModality,
@@ -28,6 +29,7 @@ import {
 import { AiModelCenter } from "./ai-model-center";
 import { AdminUsageDiagnostics } from "./admin-usage-diagnostics";
 import { EnterpriseManagement } from "./enterprise-management";
+import { CreditDeduction } from "./credit-deduction";
 import type { AdminAiModelSummary } from "./ai-model-center-model";
 import styles from "./admin.module.css";
 
@@ -53,6 +55,10 @@ const formatWholeNumber = (value?: string | number | null) => {
   if (!/^\d+$/.test(normalized)) return normalized || "0";
   return BigInt(normalized).toLocaleString("zh-CN");
 };
+
+const preciseCredits = (value?: string | null) => (
+  value && /\.\d{2}\d*[1-9]/.test(value) ? enterpriseCredits(value) : formatCredits(value)
+);
 
 const ledgerPresentation = (entry: AdminLedgerEntry) => {
   const text = entry.description?.trim() || entry.type;
@@ -147,6 +153,7 @@ export function AdminConsole() {
   const [query, setQuery] = useState("");
   const [amount, setAmount] = useState("1000");
   const [grantNote, setGrantNote] = useState("网页管理员发放");
+  const [deductionAttempts] = useState(() => new Map<string, string>());
   const [codeCredits, setCodeCredits] = useState("1000");
   const [codeQuantity, setCodeQuantity] = useState("1");
   const [codeUses, setCodeUses] = useState("1");
@@ -490,6 +497,7 @@ export function AdminConsole() {
 
   const disconnect = () => {
     userRequest.current++;
+    deductionAttempts.clear();
     setBusy(false);
     setAdminKey("");
     setOverview(null);
@@ -572,6 +580,14 @@ export function AdminConsole() {
     } finally {
       setBusy(false);
     }
+  };
+
+  const refreshWallet = async () => {
+    if (!selectedUser) return;
+    const [detail] = await Promise.all([
+      request<AdminUserDetail>("/v1/admin/users/" + encodeURIComponent(selectedUser.id)), refreshUsers(),
+    ]);
+    setSelectedUser(current => current?.id === detail.id ? detail : current);
   };
 
   const grantCredits = async (event: FormEvent) => {
@@ -951,7 +967,7 @@ export function AdminConsole() {
               {users.map((user) => (
                 <button key={user.id} className={selectedUser?.id === user.id ? styles.selectedUser : ""} onClick={() => void openUser(user.id)}>
                   <span><strong>{user.displayName || user.email || "未命名用户"}</strong><small>{user.enterpriseUsername ? "企业子账号 · " + user.enterpriseUsername : user.email || user.id}</small></span>
-                  <em>{formatCredits(user.wallet?.availableCredits)} 点</em>
+                  <em>{preciseCredits(user.wallet?.availableCredits)} 点</em>
                 </button>
               ))}
               {!users.length && <p className={styles.empty}>没有找到用户</p>}
@@ -966,7 +982,7 @@ export function AdminConsole() {
                 </div>
                 <div className={styles.sectionTitle}>个人钱包</div>
                 <div className={styles.walletGrid}>
-                  <article><small>可用</small><strong>{formatCredits(selectedUser.wallet?.availableCredits)}</strong></article>
+                  <article><small>可用</small><strong>{preciseCredits(selectedUser.wallet?.availableCredits)}</strong></article>
                   <article><small>预留</small><strong>{formatCredits(selectedUser.wallet?.reservedCredits)}</strong></article>
                   <article><small>累计发放</small><strong>{formatCredits(selectedUser.wallet?.lifetimeGranted)}</strong></article>
                   <article><small>累计消耗</small><strong>{formatCredits(selectedUser.wallet?.lifetimeConsumed)}</strong></article>
@@ -980,12 +996,7 @@ export function AdminConsole() {
                   <button disabled={busy}>保存授权</button>
                 </form>
                 <EnterpriseManagement key={selectedUser.id} userId={selectedUser.id}
-                  username={selectedUser.enterpriseUsername} request={request} onRevoked={async () => {
-                    const [detail] = await Promise.all([
-                      request<AdminUserDetail>("/v1/admin/users/" + encodeURIComponent(selectedUser.id)), refreshUsers(),
-                    ]);
-                    setSelectedUser(current => current?.id === detail.id ? detail : current);
-                  }} />
+                  username={selectedUser.enterpriseUsername} request={request} onRevoked={refreshWallet} />
                 <form className={styles.compactForm} onSubmit={grantSelectedMembership}>
                   <div className={styles.sectionTitle}>会员管理</div>
                   <div className={styles.notice}>
@@ -1016,6 +1027,8 @@ export function AdminConsole() {
                   </div>
                   <button disabled={busy}>确认发放</button>
                 </form>
+                <CreditDeduction key={selectedUser.id} user={selectedUser} disabled={busy}
+                  request={request} attempts={deductionAttempts} onChanged={refreshWallet} />
                 <div>
                   <div className={styles.panelTitle}><strong>个人额度流水</strong><span>{selectedUser.ledger.length} 条</span></div>
                   <div className={styles.ledgerList}>
@@ -1030,9 +1043,9 @@ export function AdminConsole() {
                                 {presentation.details.map((detail) => <span key={detail}>{detail}</span>)}
                               </span>
                             )}
-                            <small>{formatDateTime(entry.createdAt)} · 余额 {formatCredits(entry.balanceAfter)}</small>
+                            <small>{formatDateTime(entry.createdAt)} · 余额 {preciseCredits(entry.balanceAfter)}</small>
                           </span>
-                          <em data-negative={entry.amount.startsWith("-")}>{entry.amount.startsWith("-") ? "" : "+"}{formatCredits(entry.amount)}</em>
+                          <em data-negative={entry.amount.startsWith("-")}>{entry.amount.startsWith("-") ? "" : "+"}{preciseCredits(entry.amount)}</em>
                         </article>
                       );
                     })}

@@ -3,12 +3,43 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   adminUsagePeriodLabel,
+  deductionPreview,
   enterpriseAddIssue,
   enterpriseCredits,
+  enterpriseExpiryChange,
+  enterpriseExpiryInput,
   enterpriseLedgerLabel,
+  enterpriseTermLabel,
   membershipQuotasFromFreeQuota,
   membershipQuotaTypeForModality,
 } from "../app/admin/admin-model.ts";
+
+test("enterprise dates use Beijing time, support renewal and preserve unchanged precision", () => {
+  const company = { expiresAt: "2026-12-31T17:30:42.001Z", expired: true, seatLimit: 3, members: [] };
+  assert.equal(enterpriseExpiryInput(company.expiresAt), "2027-01-01T01:30");
+  assert.equal(enterpriseTermLabel(company), "已到期 · 2027-01-01 01:30（北京时间）");
+  assert.equal(enterpriseTermLabel({ ...company, expired: false }), "有效至 2027-01-01 01:30（北京时间）");
+  assert.match(enterpriseAddIssue(company, "user@example.com"), /已到期/);
+  assert.deepEqual(enterpriseExpiryChange("2027-01-01T01:30", company), {});
+  assert.deepEqual(enterpriseExpiryChange("2028-01-01T01:30", company), { expiresAt: "2027-12-31T17:30:00.000Z" });
+  assert.deepEqual(enterpriseExpiryChange("", company), { expiresAt: null });
+  assert.deepEqual(enterpriseExpiryChange("2027-01-01T01:30"), { expiresAt: "2026-12-31T17:30:00.000Z" });
+  assert.deepEqual(enterpriseExpiryChange(""), { expiresAt: null });
+  assert.equal(enterpriseTermLabel({ expiresAt: null }), "长期有效");
+  assert.equal(enterpriseTermLabel({}), "长期有效");
+});
+
+test("personal deductions enforce positive decimal credits and exact available balance", () => {
+  assert.deepEqual(deductionPreview("1.000001", "0.000001"), { balance: "1" });
+  assert.deepEqual(deductionPreview("10", "10.000000"), { balance: "0" });
+  assert.deepEqual(deductionPreview("9999999999999999.999999", "9999999999999999.999998"), { balance: "0.000001" });
+  assert.deepEqual(deductionPreview("100.10", "0.09"), { balance: "100.01" });
+  assert.match(deductionPreview("1", "1.000001").issue, /超过/);
+  assert.match(deductionPreview(undefined, "1").issue, /余额/);
+  for (const invalid of ["0", "0.000000", "-1", "0.0000001", "", "1e2", "00.1", "10000000000000000"]) {
+    assert.ok(deductionPreview("100", invalid).issue, invalid);
+  }
+});
 
 test("enterprise admission counts pending seats, including after reducing the limit", () => {
   const company = { seatLimit: 2, members: [

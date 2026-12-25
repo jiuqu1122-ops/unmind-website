@@ -2,7 +2,8 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import {
-  enterpriseAddIssue, enterpriseCredits, enterpriseLedgerLabel,
+  enterpriseAddIssue, enterpriseCredits, enterpriseLedgerLabel, enterpriseExpiryChange,
+  enterpriseExpiryInput, enterpriseTermLabel,
   type EnterpriseLedgerEntry, type EnterpriseResponse,
 } from "./admin-model";
 import styles from "./admin.module.css";
@@ -66,6 +67,8 @@ export function EnterpriseManagement({ userId, username, request, onRevoked }: {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [limit, setLimit] = useState("");
+  const [expiry, setExpiry] = useState("");
+  const [permanent, setPermanent] = useState(true);
   const [pending, setPending] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -75,17 +78,23 @@ export function EnterpriseManagement({ userId, username, request, onRevoked }: {
   const archived = data?.archivedCompany;
   const managed = company ?? archived;
   const occupied = company?.members.length ?? 0;
-  const editing = !!company && String(company.seatLimit) !== limit;
+  const validTerm = permanent || !!expiry;
+  const editing = !!company && (String(company.seatLimit) !== limit
+    || !validTerm || enterpriseExpiryInput(company.expiresAt) !== (permanent ? "" : expiry));
   const addIssue = company && enterpriseAddIssue(company, email);
   const loading = !data && !error;
+  function resetForm(current: EnterpriseResponse["company"]) {
+    setLimit(current ? String(current.seatLimit) : "");
+    setName(current?.name ?? "");
+    setExpiry(enterpriseExpiryInput(current?.expiresAt));
+    setPermanent(!current?.expiresAt);
+  }
   useEffect(() => {
     let live = true;
     request<EnterpriseResponse>(path).then(result => {
       if (live) {
         setData(result);
-        const current = result.company ?? result.archivedCompany;
-        setLimit(current ? String(current.seatLimit) : "");
-        setName(current?.name ?? "");
+        resetForm(result.company ?? result.archivedCompany);
       }
     }).catch(() => { if (live) setError("企业信息加载失败，请刷新重试。"); });
     return () => { live = false; };
@@ -93,20 +102,21 @@ export function EnterpriseManagement({ userId, username, request, onRevoked }: {
 
   async function submit(event: FormEvent, add = false) {
     event.preventDefault();
-    if (pending || !data || (add && (editing || addIssue))) return;
+    if (pending || !data || !validTerm || (add && (editing || addIssue))) return;
     setPending(true);
     setMessage("");
     setError("");
     try {
+      const term = enterpriseExpiryChange(permanent ? "" : expiry, company);
       const action = add ? { action: "add", email: email.trim() }
-        : company ? { action: "limit", seatLimit: Number(limit) }
-          : { action: "open", name: name.trim(), seatLimit: Number(limit) };
+        : company ? { action: "limit", seatLimit: Number(limit), ...term }
+          : { action: "open", name: name.trim(), seatLimit: Number(limit), ...term };
       const result = await request<Pick<EnterpriseResponse, "company">>(path, { method: "POST", body: JSON.stringify(action) });
       if (!result.company) throw new Error("未获取到企业信息，请刷新后核对。");
       setData({ ...data, company: result.company, archivedCompany: null });
-      setLimit(String(result.company.seatLimit));
+      resetForm(result.company);
       if (add) setEmail("");
-      setMessage(add ? "子账号已加入" : company ? "名额已更新" : "企业主已开通");
+      setMessage(add ? "子账号已加入" : company ? "企业设置已更新" : "企业主已开通");
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "操作未完成，请重试");
     } finally { setPending(false); }
@@ -151,6 +161,7 @@ export function EnterpriseManagement({ userId, username, request, onRevoked }: {
       {!!data.accounts?.length && <div className={styles.ledgerList}>
         {data.accounts.map(account => <article key={account.id}>
           <span><strong>{account.name}{account.revoked && " · 已撤销"}</strong>
+            {!account.revoked && <small>{enterpriseTermLabel(account)}</small>}
             <small>企业可用 {enterpriseCredits(account.availableCredits)} 点 · 预留 {enterpriseCredits(account.reservedCredits)} 点</small>
           </span>
           {detailButton(account.id, account.name)}
@@ -159,6 +170,7 @@ export function EnterpriseManagement({ userId, username, request, onRevoked }: {
       {username && !data.accounts?.length && <div className={styles.fieldHint}>未找到已加入的企业。</div>}
       {managed && <>
         <div className={styles.sectionTitle}>{managed.name} · {archived ? "已撤销" : "企业主"}</div>
+        {!archived && <div className={styles.fieldHint}>{enterpriseTermLabel(managed)}</div>}
         <div className={styles.ledgerList}>
           {managed.members.map(member => {
             const label = member.username || member.email || member.displayName || member.id;
@@ -186,14 +198,27 @@ export function EnterpriseManagement({ userId, username, request, onRevoked }: {
           ? "已占用 " + occupied + " / " + company.seatLimit + "，含直接创建的子账号和待接受的邀请。调低上限会保留已有成员。"
           : archived ? "重新开通会恢复已加入的成员，已退回的积分需重新分配。"
             : "企业主不占名额。设置为 0 时不可新增子账号。"}</div>
-        <button disabled={pending || !limit || (company ? !editing : !name.trim())}>{company ? "保存名额上限" : archived ? "重新开通企业主" : "开通企业主"}</button>
+        <div className={styles.formGrid}>
+          <label><strong>企业有效期</strong>
+            <select value={permanent ? "permanent" : "limited"} disabled={pending}
+              onChange={event => setPermanent(event.target.value === "permanent")}>
+              <option value="permanent">长期有效</option>
+              <option value="limited">指定到期时间</option>
+            </select>
+          </label>
+          {!permanent && <label><strong>到期时间（北京时间）</strong>
+            <input required type="datetime-local" value={expiry} disabled={pending} max="9999-12-31T23:59"
+              onChange={event => setExpiry(event.target.value)} />
+          </label>}
+        </div>
+        <button disabled={pending || !limit || !validTerm || (company ? !editing : !name.trim())}>{company ? "保存企业设置" : archived ? "重新开通企业主" : "开通企业主"}</button>
       </form>}
       {company &&
         <form className={styles.compactForm} onSubmit={event => void submit(event, true)}>
           <label><strong>已注册的子账号邮箱</strong>
             <input required type="email" maxLength={254} disabled={pending} value={email} onChange={event => setEmail(event.target.value)} />
           </label>
-          <div className={styles.fieldHint}>{editing ? "请先保存名额上限。" : addIssue || "后台添加后直接加入，积分由企业主在客户端分配。"}</div>
+          <div className={styles.fieldHint}>{editing ? "请先保存企业设置。" : addIssue || "后台添加后直接加入，积分由企业主在客户端分配。"}</div>
           <button disabled={pending || editing || !email.trim() || !!addIssue}>直接添加子账号</button>
         </form>}
     </>}
