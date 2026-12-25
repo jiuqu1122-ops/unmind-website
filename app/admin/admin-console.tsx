@@ -27,6 +27,7 @@ import {
 } from "./admin-model";
 import { AiModelCenter } from "./ai-model-center";
 import { AdminUsageDiagnostics } from "./admin-usage-diagnostics";
+import { EnterpriseManagement } from "./enterprise-management";
 import type { AdminAiModelSummary } from "./ai-model-center-model";
 import styles from "./admin.module.css";
 
@@ -938,13 +939,13 @@ export function AdminConsole() {
         <div className={styles.twoColumns}>
           <section className={styles.panel}>
             <form className={styles.toolbar} onSubmit={searchUsers}>
-              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索邮箱、名称、用户 ID" />
+              <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索邮箱、企业账号、名称、用户 ID" />
               <button disabled={busy}>搜索</button>
             </form>
             <div className={styles.userList}>
               {users.map((user) => (
                 <button key={user.id} className={selectedUser?.id === user.id ? styles.selectedUser : ""} onClick={() => void openUser(user.id)}>
-                  <span><strong>{user.displayName || user.email || "未命名用户"}</strong><small>{user.email || user.id}</small></span>
+                  <span><strong>{user.displayName || user.email || "未命名用户"}</strong><small>{user.enterpriseUsername ? "企业子账号 · " + user.enterpriseUsername : user.email || user.id}</small></span>
                   <em>{formatCredits(user.wallet?.availableCredits)} 点</em>
                 </button>
               ))}
@@ -972,6 +973,9 @@ export function AdminConsole() {
                   </div>
                   <button disabled={busy}>保存授权</button>
                 </form>
+                {selectedUser.enterpriseUsername
+                  ? <div className={styles.notice}>企业子账号 · {selectedUser.enterpriseUsername}</div>
+                  : <EnterpriseManagement key={selectedUser.id} userId={selectedUser.id} request={request} />}
                 <form className={styles.compactForm} onSubmit={grantSelectedMembership}>
                   <div className={styles.sectionTitle}>会员管理</div>
                   <div className={styles.notice}>

@@ -37,6 +37,7 @@ export type AdminLedgerEntry = {
 export type AdminUser = {
   id: string;
   email: string | null;
+  enterpriseUsername?: string;
   displayName: string | null;
   entitlementExpiresAt: string | null;
   entitlementEdition: string;
@@ -52,6 +53,22 @@ export type AdminUserDetail = AdminUser & {
   licenses: AdminLicense[];
   ledger: AdminLedgerEntry[];
 };
+
+export type AdminEnterprise = {
+  name: string;
+  seatLimit: number;
+  members: { id: string; email: string | null; username?: string; joined: boolean; availableCredits: string }[];
+};
+
+export function enterpriseAddIssue(company: AdminEnterprise, email: string) {
+  const address = email.trim().toLowerCase();
+  const member = address && company.members.find(item => item.email?.toLowerCase() === address);
+  if (member && member.joined) return "该账号已加入企业。";
+  // Pending invitations reserve a seat. Confirming one only checks joined
+  // accounts, as an administrator may have lowered the limit since the invite.
+  const occupied = member ? company.members.filter(item => item.joined).length : company.members.length;
+  return occupied >= company.seatLimit ? "名额已满，请先调整上限。" : "";
+}
 
 export type RedemptionCode = {
   id: string;

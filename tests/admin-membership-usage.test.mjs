@@ -3,9 +3,31 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import {
   adminUsagePeriodLabel,
+  enterpriseAddIssue,
   membershipQuotasFromFreeQuota,
   membershipQuotaTypeForModality,
 } from "../app/admin/admin-model.ts";
+
+test("enterprise admission counts pending seats, including after reducing the limit", () => {
+  const company = { seatLimit: 2, members: [
+    { joined: true, email: null, username: "operator" },
+    { joined: false, email: "invite@example.com" },
+  ] };
+  assert.match(enterpriseAddIssue(company, "new@example.com"), /名额已满/);
+  assert.equal(enterpriseAddIssue(company, " Invite@example.com "), "");
+  assert.match(enterpriseAddIssue({ ...company, seatLimit: 1 }, "invite@example.com"), /名额已满/);
+  assert.match(enterpriseAddIssue({ seatLimit: 0, members: [] }, "new@example.com"), /名额已满/);
+  assert.match(enterpriseAddIssue({ seatLimit: 2, members: [{ joined: true, email: "member@example.com" }] }, "member@example.com"), /已加入/);
+});
+
+test("platform admins manage enterprise seats and registered accounts under the selected user", async () => {
+  const admin = await readFile(new URL("../app/admin/admin-console.tsx", import.meta.url), "utf8");
+  const panel = await readFile(new URL("../app/admin/enterprise-management.tsx", import.meta.url), "utf8");
+  assert.match(admin, /selectedUser\.enterpriseUsername[\s\S]*?<EnterpriseManagement key=\{selectedUser\.id\}/);
+  assert.match(panel, /"\/v1\/admin\/users\/" \+ encodeURIComponent\(userId\) \+ "\/enterprise"/);
+  for (const action of ["open", "limit", "add"]) assert.ok(panel.includes(`action: "${action}"`));
+  assert.doesNotMatch(panel, /action: "(?:create|transfer|select)"/);
+});
 
 test("normalizes membership quota configuration without binding upstream routes", () => {
   assert.deepEqual(membershipQuotasFromFreeQuota({
