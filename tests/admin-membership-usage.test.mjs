@@ -4,6 +4,8 @@ import test from "node:test";
 import {
   adminUsagePeriodLabel,
   enterpriseAddIssue,
+  enterpriseCredits,
+  enterpriseLedgerLabel,
   membershipQuotasFromFreeQuota,
   membershipQuotaTypeForModality,
 } from "../app/admin/admin-model.ts";
@@ -23,10 +25,30 @@ test("enterprise admission counts pending seats, including after reducing the li
 test("platform admins manage enterprise seats and registered accounts under the selected user", async () => {
   const admin = await readFile(new URL("../app/admin/admin-console.tsx", import.meta.url), "utf8");
   const panel = await readFile(new URL("../app/admin/enterprise-management.tsx", import.meta.url), "utf8");
-  assert.match(admin, /selectedUser\.enterpriseUsername[\s\S]*?<EnterpriseManagement key=\{selectedUser\.id\}/);
+  assert.match(admin, /<EnterpriseManagement key=\{selectedUser\.id\}[\s\S]*?username=\{selectedUser\.enterpriseUsername\}/);
   assert.match(panel, /"\/v1\/admin\/users\/" \+ encodeURIComponent\(userId\) \+ "\/enterprise"/);
-  for (const action of ["open", "limit", "add"]) assert.ok(panel.includes(`action: "${action}"`));
+  for (const action of ["open", "limit", "add", "revoke"]) assert.ok(panel.includes(`action: "${action}"`));
   assert.doesNotMatch(panel, /action: "(?:create|transfer|select)"/);
+  assert.match(panel, /window\.confirm\([\s\S]*?action: "revoke"/);
+  assert.match(panel, /!username && <form/);
+  assert.match(panel, /detailButton\(account\.id/);
+  assert.match(panel, /member\.joined && detailButton\(member\.id/);
+  assert.match(panel, /<EnterpriseLedger key=\{target\.id\}/);
+  assert.match(panel, /new URLSearchParams\(\{ memberId: target\.id \}\)/);
+  assert.match(panel, /query\.set\("cursor", cursor\)/);
+});
+
+test("enterprise ledger shows credit direction and preserves six decimal places", () => {
+  assert.equal(enterpriseLedgerLabel({ type: "ADJUSTMENT", amount: "12.000000" }), "分配额度");
+  assert.equal(enterpriseLedgerLabel({ type: "ADJUSTMENT", amount: "-0.000001" }), "收回额度");
+  assert.equal(enterpriseLedgerLabel({ type: "RESERVE", amount: "-0.8" }), "预留");
+  assert.equal(enterpriseLedgerLabel({ type: "CHARGE", amount: "-0.1" }), "消费结算");
+  assert.equal(enterpriseLedgerLabel({ type: "RELEASE", amount: "0.7" }), "解除预留");
+  assert.equal(enterpriseLedgerLabel({ type: "REFUND", amount: "0.1" }), "退款");
+  assert.equal(enterpriseCredits("0.000000"), "0");
+  assert.equal(enterpriseCredits("-0.000001"), "-0.000001");
+  assert.equal(enterpriseCredits("9999999999999999.100000"), "9999999999999999.1");
+  assert.equal(enterpriseCredits("100"), "100");
 });
 
 test("normalizes membership quota configuration without binding upstream routes", () => {

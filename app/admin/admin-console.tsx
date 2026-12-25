@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useState } from "react";
+import { FormEvent, useCallback, useRef, useState } from "react";
 import { apiBaseUrl } from "../site-shared";
 import {
   newProviderDraft,
@@ -119,6 +119,7 @@ export function AdminConsole() {
   const [usageImageModel, setUsageImageModel] = useState("all");
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [selectedUser, setSelectedUser] = useState<AdminUserDetail | null>(null);
+  const userRequest = useRef(0);
   const [authorizationName, setAuthorizationName] = useState("");
   const [authorizationStatus, setAuthorizationStatus] = useState<AuthorizationStatus>("ACTIVE");
   const [codes, setCodes] = useState<RedemptionCode[]>([]);
@@ -488,6 +489,8 @@ export function AdminConsole() {
   };
 
   const disconnect = () => {
+    userRequest.current++;
+    setBusy(false);
     setAdminKey("");
     setOverview(null);
     setTodayUsage(null);
@@ -521,20 +524,22 @@ export function AdminConsole() {
   };
 
   const openUser = async (userId: string) => {
+    const version = ++userRequest.current;
     setBusy(true);
     clearMessage();
     try {
       const detail = await request<AdminUserDetail>(`/v1/admin/users/${encodeURIComponent(userId)}`);
+      if (version !== userRequest.current) return;
       setSelectedUser(detail);
       setAuthorizationName(detail.displayName || detail.licenses[0]?.customer || "");
-      if (!membershipPlans.length) await refreshMembershipPlans();
       setAuthorizationStatus(
         (["ACTIVE", "SUSPENDED", "DISABLED"].includes(detail.status) ? detail.status : "ACTIVE") as AuthorizationStatus,
       );
+      if (!membershipPlans.length) await refreshMembershipPlans();
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "读取用户详情失败");
+      if (version === userRequest.current) setError(reason instanceof Error ? reason.message : "读取用户详情失败");
     } finally {
-      setBusy(false);
+      if (version === userRequest.current) setBusy(false);
     }
   };
 
@@ -959,6 +964,7 @@ export function AdminConsole() {
                 <div className={styles.notice}>
                   会员：{selectedUser.membership?.plan.name || "普通用户"} · 会员到期：{selectedUser.membership ? formatDateTime(selectedUser.membership.expiresAt) : "无会员期限"} · 邀请码：{selectedUser.referral?.inviteCode || "未生成"}
                 </div>
+                <div className={styles.sectionTitle}>个人钱包</div>
                 <div className={styles.walletGrid}>
                   <article><small>可用</small><strong>{formatCredits(selectedUser.wallet?.availableCredits)}</strong></article>
                   <article><small>预留</small><strong>{formatCredits(selectedUser.wallet?.reservedCredits)}</strong></article>
@@ -973,9 +979,13 @@ export function AdminConsole() {
                   </div>
                   <button disabled={busy}>保存授权</button>
                 </form>
-                {selectedUser.enterpriseUsername
-                  ? <div className={styles.notice}>企业子账号 · {selectedUser.enterpriseUsername}</div>
-                  : <EnterpriseManagement key={selectedUser.id} userId={selectedUser.id} request={request} />}
+                <EnterpriseManagement key={selectedUser.id} userId={selectedUser.id}
+                  username={selectedUser.enterpriseUsername} request={request} onRevoked={async () => {
+                    const [detail] = await Promise.all([
+                      request<AdminUserDetail>("/v1/admin/users/" + encodeURIComponent(selectedUser.id)), refreshUsers(),
+                    ]);
+                    setSelectedUser(current => current?.id === detail.id ? detail : current);
+                  }} />
                 <form className={styles.compactForm} onSubmit={grantSelectedMembership}>
                   <div className={styles.sectionTitle}>会员管理</div>
                   <div className={styles.notice}>
@@ -1007,7 +1017,7 @@ export function AdminConsole() {
                   <button disabled={busy}>确认发放</button>
                 </form>
                 <div>
-                  <div className={styles.panelTitle}><strong>额度流水</strong><span>{selectedUser.ledger.length} 条</span></div>
+                  <div className={styles.panelTitle}><strong>个人额度流水</strong><span>{selectedUser.ledger.length} 条</span></div>
                   <div className={styles.ledgerList}>
                     {selectedUser.ledger.map((entry) => {
                       const presentation = ledgerPresentation(entry);

@@ -57,8 +57,44 @@ export type AdminUserDetail = AdminUser & {
 export type AdminEnterprise = {
   name: string;
   seatLimit: number;
-  members: { id: string; email: string | null; username?: string; joined: boolean; availableCredits: string }[];
+  members: (EnterpriseMember & { joined: boolean })[];
 };
+
+type EnterpriseMember = {
+  id: string;
+  email: string | null;
+  displayName: string | null;
+  username?: string;
+  availableCredits: string;
+  reservedCredits: string;
+};
+
+export type EnterpriseResponse = {
+  company: AdminEnterprise | null;
+  archivedCompany: AdminEnterprise | null;
+  accounts: (EnterpriseMember & { name: string; revoked: boolean })[];
+};
+
+export type EnterpriseLedgerEntry = Omit<AdminLedgerEntry, "description"> & {
+  requestId: string | null;
+  model?: string;
+  capability?: string;
+};
+
+export function enterpriseLedgerLabel({ type, amount }: Pick<EnterpriseLedgerEntry, "type" | "amount">) {
+  switch (type) {
+    case "ADJUSTMENT": return amount.startsWith("-") ? "收回额度" : "分配额度";
+    case "RESERVE": return "预留";
+    case "RELEASE": return "解除预留";
+    case "CHARGE": return "消费结算";
+    case "REFUND": return "退款";
+    default: return type;
+  }
+}
+
+export function enterpriseCredits(value: string) {
+  return value.replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "");
+}
 
 export function enterpriseAddIssue(company: AdminEnterprise, email: string) {
   const address = email.trim().toLowerCase();
