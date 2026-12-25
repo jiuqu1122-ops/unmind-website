@@ -125,6 +125,7 @@ export function AdminConsole() {
   const [usageImageModel, setUsageImageModel] = useState("all");
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [selectedUser, setSelectedUser] = useState<AdminUserDetail | null>(null);
+  const [loadingUserId, setLoadingUserId] = useState<string | null>(null);
   const userRequest = useRef(0);
   const [authorizationName, setAuthorizationName] = useState("");
   const [authorizationStatus, setAuthorizationStatus] = useState<AuthorizationStatus>("ACTIVE");
@@ -426,6 +427,26 @@ export function AdminConsole() {
     finally { setBusy(false); }
   };
 
+  // A completed write must never select its original user again after navigation.
+  const saveUserChange = async (
+    save: () => Promise<unknown>, success: string, failure: string,
+    refreshExtra?: () => Promise<unknown>,
+  ) => {
+    const version = userRequest.current;
+    setBusy(true);
+    clearMessage();
+    try {
+      await save();
+      if (version !== userRequest.current) return;
+      await Promise.all([refreshWallet(), refreshExtra?.()]);
+      if (version === userRequest.current) setNotice(success);
+    } catch (reason) {
+      if (version === userRequest.current) setError(reason instanceof Error ? reason.message : failure);
+    } finally {
+      if (version === userRequest.current) setBusy(false);
+    }
+  };
+
   const grantSelectedMembership = async (event: FormEvent) => {
     event.preventDefault(); if (!selectedUser || !membershipGrantPlan) return;
     const days = Number(membershipDays);
@@ -433,15 +454,13 @@ export function AdminConsole() {
       setError("会员有效天数必须是 1 到 3650 之间的整数");
       return;
     }
-    setBusy(true); clearMessage();
-    try {
-      await request(`/v1/admin/users/${encodeURIComponent(selectedUser.id)}/membership/grant`, {
+    await saveUserChange(
+      () => request(`/v1/admin/users/${encodeURIComponent(selectedUser.id)}/membership/grant`, {
         method: "POST",
         body: JSON.stringify({ planId: membershipGrantPlan, days }),
-      });
-      await Promise.all([refreshUsers(), openUser(selectedUser.id), refreshMembership()]); setNotice("会员已分配");
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "会员分配失败"); }
-    finally { setBusy(false); }
+      }),
+      "会员已分配", "会员分配失败", refreshMembership,
+    );
   };
 
   const extendSelectedMembership = async () => {
@@ -451,27 +470,21 @@ export function AdminConsole() {
       setError("会员有效天数必须是 1 到 3650 之间的整数");
       return;
     }
-    setBusy(true); clearMessage();
-    try {
-      await request(`/v1/admin/users/${encodeURIComponent(selectedUser.id)}/membership/extend`, {
+    await saveUserChange(
+      () => request(`/v1/admin/users/${encodeURIComponent(selectedUser.id)}/membership/extend`, {
         method: "POST",
         body: JSON.stringify({ days, ...(membershipGrantPlan ? { planId: membershipGrantPlan } : {}) }),
-      });
-      await Promise.all([refreshUsers(), openUser(selectedUser.id), refreshMembershipPlans()]);
-      setNotice("会员期限已延长");
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "会员延期失败"); }
-    finally { setBusy(false); }
+      }),
+      "会员期限已延长", "会员延期失败", refreshMembershipPlans,
+    );
   };
 
   const revokeSelectedMembership = async () => {
     if (!selectedUser || !window.confirm("确定撤销该用户当前会员吗？")) return;
-    setBusy(true); clearMessage();
-    try {
-      await request(`/v1/admin/users/${encodeURIComponent(selectedUser.id)}/membership/revoke`, { method: "POST" });
-      await Promise.all([refreshUsers(), openUser(selectedUser.id), refreshMembershipPlans()]);
-      setNotice("会员已撤销");
-    } catch (reason) { setError(reason instanceof Error ? reason.message : "会员撤销失败"); }
-    finally { setBusy(false); }
+    await saveUserChange(
+      () => request(`/v1/admin/users/${encodeURIComponent(selectedUser.id)}/membership/revoke`, { method: "POST" }),
+      "会员已撤销", "会员撤销失败", refreshMembershipPlans,
+    );
   };
 
   const connect = async (event: FormEvent) => {
@@ -506,6 +519,7 @@ export function AdminConsole() {
     setUsageImageModel("all");
     setUsers([]);
     setSelectedUser(null);
+    setLoadingUserId(null);
     setCodes([]);
     setReviews([]);
     setProviders([]);
@@ -533,11 +547,18 @@ export function AdminConsole() {
 
   const openUser = async (userId: string) => {
     const version = ++userRequest.current;
+    setLoadingUserId(userId);
+    if (selectedUser?.id !== userId) {
+      setSelectedUser(null);
+      setAmount("1000");
+      setGrantNote("网页管理员发放");
+    }
     setBusy(true);
     clearMessage();
     try {
       const detail = await request<AdminUserDetail>(`/v1/admin/users/${encodeURIComponent(userId)}`);
       if (version !== userRequest.current) return;
+      if (detail.id !== userId) throw new Error("用户详情与所选账号不匹配，请重新选择。");
       setSelectedUser(detail);
       setAuthorizationName(detail.displayName || detail.licenses[0]?.customer || "");
       setAuthorizationStatus(
@@ -547,7 +568,10 @@ export function AdminConsole() {
     } catch (reason) {
       if (version === userRequest.current) setError(reason instanceof Error ? reason.message : "读取用户详情失败");
     } finally {
-      if (version === userRequest.current) setBusy(false);
+      if (version === userRequest.current) {
+        setLoadingUserId(null);
+        setBusy(false);
+      }
     }
   };
 
@@ -558,35 +582,27 @@ export function AdminConsole() {
       setError("用户名至少 2 个字符，并请选择有效的到期日期");
       return;
     }
-    setBusy(true);
-    clearMessage();
-    try {
-      const result = await request<{ result: { user: AdminUserDetail } }>(
-        `/v1/admin/users/${encodeURIComponent(selectedUser.id)}/authorization`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            displayName: authorizationName.trim(),
-            status: authorizationStatus,
-            idempotencyKey: operationKey("web-authorization"),
-          }),
-        },
-      );
-      setSelectedUser(result.result.user);
-      await refreshUsers();
-      setNotice("账户授权已更新");
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "更新账户授权失败");
-    } finally {
-      setBusy(false);
-    }
+    await saveUserChange(
+      () => request(`/v1/admin/users/${encodeURIComponent(selectedUser.id)}/authorization`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          displayName: authorizationName.trim(),
+          status: authorizationStatus,
+          idempotencyKey: operationKey("web-authorization"),
+        }),
+      }),
+      "账户授权已更新", "更新账户授权失败",
+    );
   };
 
   const refreshWallet = async () => {
     if (!selectedUser) return;
+    const version = userRequest.current;
     const [detail] = await Promise.all([
       request<AdminUserDetail>("/v1/admin/users/" + encodeURIComponent(selectedUser.id)), refreshUsers(),
     ]);
+    if (version !== userRequest.current) return;
+    if (detail.id !== selectedUser.id) throw new Error("用户详情与所选账号不匹配，请重新选择。");
     setSelectedUser(current => current?.id === detail.id ? detail : current);
   };
 
@@ -597,24 +613,17 @@ export function AdminConsole() {
       setError("额度必须是正整数，发放说明至少填写 3 个字符");
       return;
     }
-    setBusy(true);
-    clearMessage();
-    try {
-      await request(`/v1/admin/users/${encodeURIComponent(selectedUser.id)}/credits/grant`, {
+    await saveUserChange(
+      () => request(`/v1/admin/users/${encodeURIComponent(selectedUser.id)}/credits/grant`, {
         method: "POST",
         body: JSON.stringify({
           amount,
           description: grantNote.trim(),
           idempotencyKey: operationKey("web-grant"),
         }),
-      });
-      await Promise.all([refreshUsers(), openUser(selectedUser.id)]);
-      setNotice(`已发放 ${formatCredits(amount)} 点额度`);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : "额度发放失败");
-    } finally {
-      setBusy(false);
-    }
+      }),
+      `已发放 ${formatCredits(amount)} 点额度`, "额度发放失败",
+    );
   };
 
   const createCodes = async (event: FormEvent) => {
@@ -965,7 +974,7 @@ export function AdminConsole() {
             </form>
             <div className={styles.userList}>
               {users.map((user) => (
-                <button key={user.id} className={selectedUser?.id === user.id ? styles.selectedUser : ""} onClick={() => void openUser(user.id)}>
+                <button key={user.id} className={(loadingUserId ?? selectedUser?.id) === user.id ? styles.selectedUser : ""} onClick={() => void openUser(user.id)}>
                   <span><strong>{user.displayName || user.email || "未命名用户"}</strong><small>{user.enterpriseUsername ? "企业子账号 · " + user.enterpriseUsername : user.email || user.id}</small></span>
                   <em>{preciseCredits(user.wallet?.availableCredits)} 点</em>
                 </button>
@@ -975,7 +984,7 @@ export function AdminConsole() {
           </section>
           <section className={`${styles.panel} ${styles.userDetailPanel}`}>
             {selectedUser ? (
-              <div className={styles.detailStack}>
+              <div key={selectedUser.id} className={styles.detailStack}>
                 <div className={styles.panelTitle}><strong>{selectedUser.displayName || selectedUser.email || selectedUser.id}</strong><span>{selectedUser.status}</span></div>
                 <div className={styles.notice}>
                   会员：{selectedUser.membership?.plan.name || "普通用户"} · 会员到期：{selectedUser.membership ? formatDateTime(selectedUser.membership.expiresAt) : "无会员期限"} · 邀请码：{selectedUser.referral?.inviteCode || "未生成"}
@@ -995,7 +1004,7 @@ export function AdminConsole() {
                   </div>
                   <button disabled={busy}>保存授权</button>
                 </form>
-                <EnterpriseManagement key={selectedUser.id} userId={selectedUser.id}
+                <EnterpriseManagement userId={selectedUser.id}
                   username={selectedUser.enterpriseUsername} request={request} onRevoked={refreshWallet} />
                 <form className={styles.compactForm} onSubmit={grantSelectedMembership}>
                   <div className={styles.sectionTitle}>会员管理</div>
@@ -1027,7 +1036,7 @@ export function AdminConsole() {
                   </div>
                   <button disabled={busy}>确认发放</button>
                 </form>
-                <CreditDeduction key={selectedUser.id} user={selectedUser} disabled={busy}
+                <CreditDeduction user={selectedUser} disabled={busy}
                   request={request} attempts={deductionAttempts} onChanged={refreshWallet} />
                 <div>
                   <div className={styles.panelTitle}><strong>个人额度流水</strong><span>{selectedUser.ledger.length} 条</span></div>
@@ -1053,7 +1062,7 @@ export function AdminConsole() {
                   </div>
                 </div>
               </div>
-            ) : <p className={styles.empty}>从左侧选择用户</p>}
+            ) : <p className={styles.empty} role="status">{loadingUserId ? "正在读取用户详情…" : "从左侧选择用户"}</p>}
           </section>
         </div>
       )}

@@ -56,12 +56,16 @@ test("enterprise admission counts pending seats, including after reducing the li
 test("platform admins manage enterprise seats and registered accounts under the selected user", async () => {
   const admin = await readFile(new URL("../app/admin/admin-console.tsx", import.meta.url), "utf8");
   const panel = await readFile(new URL("../app/admin/enterprise-management.tsx", import.meta.url), "utf8");
-  assert.match(admin, /<EnterpriseManagement key=\{selectedUser\.id\}[\s\S]*?username=\{selectedUser\.enterpriseUsername\}/);
+  assert.match(admin, /<div key=\{selectedUser\.id\} className=\{styles\.detailStack\}>/);
+  assert.doesNotMatch(admin, /<(?:EnterpriseManagement|CreditDeduction)\b[^>]*\bkey=\{selectedUser\.id\}/);
+  assert.match(admin, /<EnterpriseManagement userId=\{selectedUser\.id\}\s+username=\{selectedUser\.enterpriseUsername\}/);
+  assert.doesNotMatch(admin, /openUser\(selectedUser\.id\)/);
   assert.match(panel, /"\/v1\/admin\/users\/" \+ encodeURIComponent\(userId\) \+ "\/enterprise"/);
   for (const action of ["open", "limit", "add", "revoke"]) assert.ok(panel.includes(`action: "${action}"`));
   assert.doesNotMatch(panel, /action: "(?:create|transfer|select)"/);
   assert.match(panel, /window\.confirm\([\s\S]*?action: "revoke"/);
-  assert.match(panel, /!username && <form/);
+  assert.match(panel, /!username && \(managed \|\| opening\) && <form/);
+  assert.match(panel, /signal: controller\.signal/);
   assert.match(panel, /detailButton\(account\.id/);
   assert.match(panel, /member\.joined && detailButton\(member\.id/);
   assert.match(panel, /<EnterpriseLedger key=\{target\.id\}/);

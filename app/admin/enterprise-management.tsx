@@ -73,6 +73,7 @@ export function EnterpriseManagement({ userId, username, request, onRevoked }: {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [reload, setReload] = useState(0);
+  const [opening, setOpening] = useState(false);
   const [target, setTarget] = useState<LedgerTarget>();
   const company = data?.company;
   const archived = data?.archivedCompany;
@@ -90,14 +91,14 @@ export function EnterpriseManagement({ userId, username, request, onRevoked }: {
     setPermanent(!current?.expiresAt);
   }
   useEffect(() => {
-    let live = true;
-    request<EnterpriseResponse>(path).then(result => {
-      if (live) {
+    const controller = new AbortController();
+    request<EnterpriseResponse>(path, { signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) {
         setData(result);
         resetForm(result.company ?? result.archivedCompany);
       }
-    }).catch(() => { if (live) setError("企业信息加载失败，请刷新重试。"); });
-    return () => { live = false; };
+    }).catch(() => { if (!controller.signal.aborted) setError("企业信息加载失败，请刷新重试。"); });
+    return () => controller.abort();
   }, [request, path, reload]);
 
   async function submit(event: FormEvent, add = false) {
@@ -114,6 +115,7 @@ export function EnterpriseManagement({ userId, username, request, onRevoked }: {
       const result = await request<Pick<EnterpriseResponse, "company">>(path, { method: "POST", body: JSON.stringify(action) });
       if (!result.company) throw new Error("未获取到企业信息，请刷新后核对。");
       setData({ ...data, company: result.company, archivedCompany: null });
+      setOpening(false);
       resetForm(result.company);
       if (add) setEmail("");
       setMessage(add ? "子账号已加入" : company ? "企业设置已更新" : "企业主已开通");
@@ -123,6 +125,7 @@ export function EnterpriseManagement({ userId, username, request, onRevoked }: {
   }
 
   function reloadPanel() {
+    setOpening(false);
     setData(undefined);
     setTarget(undefined);
     setEmail("");
@@ -152,6 +155,12 @@ export function EnterpriseManagement({ userId, username, request, onRevoked }: {
     const expanded = target?.id === id;
     return <button type="button" className={styles.ghost} aria-expanded={expanded} disabled={pending}
       onClick={() => setTarget(expanded ? undefined : { id, label })}>{expanded ? "收起明细" : "积分明细"}</button>;
+  }
+
+  if (data && !username && !managed && !data.accounts?.length && !opening) {
+    return <div className={styles.actionRow}>
+      <button type="button" className={styles.ghost} aria-expanded={false} onClick={() => setOpening(true)}>开通企业主</button>
+    </div>;
   }
 
   return <section className={styles.compactForm}>
@@ -186,7 +195,10 @@ export function EnterpriseManagement({ userId, username, request, onRevoked }: {
         </div>
       </>}
       {target && <EnterpriseLedger key={target.id} target={target} path={path} request={request} />}
-      {!username && <form className={styles.compactForm} onSubmit={event => void submit(event)}>
+      {!username && !managed && !opening && <div className={styles.actionRow}>
+        <button type="button" className={styles.ghost} aria-expanded={false} onClick={() => setOpening(true)}>开通企业主</button>
+      </div>}
+      {!username && (managed || opening) && <form className={styles.compactForm} onSubmit={event => void submit(event)}>
         {!company && <label><strong>企业名称</strong>
           <input required maxLength={64} disabled={pending} value={name} onChange={event => setName(event.target.value)} />
         </label>}
@@ -211,7 +223,14 @@ export function EnterpriseManagement({ userId, username, request, onRevoked }: {
               onChange={event => setExpiry(event.target.value)} />
           </label>}
         </div>
-        <button disabled={pending || !limit || !validTerm || (company ? !editing : !name.trim())}>{company ? "保存企业设置" : archived ? "重新开通企业主" : "开通企业主"}</button>
+        <div className={styles.actionRow}>
+          {opening && <button type="button" className={styles.ghost} disabled={pending} onClick={() => {
+            resetForm(null);
+            setError("");
+            setOpening(false);
+          }}>取消</button>}
+          <button disabled={pending || !limit || !validTerm || (company ? !editing : !name.trim())}>{company ? "保存企业设置" : archived ? "重新开通企业主" : "确认开通企业主"}</button>
+        </div>
       </form>}
       {company &&
         <form className={styles.compactForm} onSubmit={event => void submit(event, true)}>
